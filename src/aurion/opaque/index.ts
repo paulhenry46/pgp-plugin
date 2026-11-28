@@ -2,6 +2,7 @@
 
 import * as opaque from "@serenity-kit/opaque";
 import { config } from "../../shared.ts";
+import host from '@plugin-host';
 
 /*
 * Change password with SSO API
@@ -18,7 +19,7 @@ export async function changePasswordAurionProcess(username :string, oldPassword 
       password: newPassword 
     });
 
-    const resStart = await fetch(SSOURL + "/api/changePassword/init", {
+    const resStart = await host.http.fetch(SSOURL + "/api/changePassword/init", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username, registrationRequest }),
@@ -41,7 +42,7 @@ export async function changePasswordAurionProcess(username :string, oldPassword 
       password: oldPassword 
     });
 
-    const resInit = await fetch(SSOURL + "/api/changePassword/auth", {
+    const resInit = await host.http.fetch(SSOURL + "/api/changePassword/auth", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username, startLoginRequest }),
@@ -65,7 +66,7 @@ export async function changePasswordAurionProcess(username :string, oldPassword 
     // SEND new RECORD + KE3 to server to change password
     // =========================================================================
 
-    const resChange = await fetch(SSOURL + "/api/changePassword/change", {
+    const resChange = await host.http.fetch(SSOURL + "/api/changePassword/change", {
       method: "POST",
       headers: { 
         "Content-Type": "application/json",
