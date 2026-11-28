@@ -571,7 +571,7 @@ export function PickerDialog({
         );
       }),
       !currentListing.folders.length && !currentListing.files.length
-        ? h('div', { style: pickerStyles.emptyState }, 'Dossier vide.')
+        ? h('div', { style: pickerStyles.emptyState }, t('tree.picker.emptyFolder'))
         : null,
     ),
     h(

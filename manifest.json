@@ -34,7 +34,8 @@
   ],
   "httpOrigins": [
     "https://keys.openpgp.org",
-    "https://api.aurionmail.org"
+    "https://api.aurionmail.org",
+    "https://sso.aurionmail.org"
   ],
     "frameOrigins": [
     "https://pad.aurionmail.org",
@@ -409,7 +410,8 @@
       "tree.picker.selected" : " file(s) selected",
       "tree.picker.selectFiles" : "Select one or more files to generate a share link.",
       "tree.attachMenu" : "Attach from Cryptpad",
-      "tree.picker.parentFolder" : "Parent folder"
+      "tree.picker.parentFolder" : "Parent folder",
+      "tree.picker.emptyFolder" : "This folder is empty."
     }
   }
 }

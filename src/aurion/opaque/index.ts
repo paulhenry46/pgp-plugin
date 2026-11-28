@@ -25,7 +25,7 @@ export async function changePasswordAurionProcess(username :string, oldPassword 
       body: JSON.stringify({ username, registrationRequest }),
     });
     if (!resStart.ok) throw new Error("Échec de l'initialisation du nouveau mot de passe.");
-    const { registrationResponse } = await resStart.json();
+    const { registrationResponse } = JSON.parse(resStart.bodyText);
 
     const { registrationRecord: newRecord } = opaque.client.finishRegistration({
       clientRegistrationState,
@@ -48,7 +48,7 @@ export async function changePasswordAurionProcess(username :string, oldPassword 
       body: JSON.stringify({ username, startLoginRequest }),
     });
     if (!resInit.ok) throw new Error("Échec de l'initialisation de l'authentification.");
-    const { sessionId: opaqueSessionId, loginResponse } = await resInit.json();
+    const { sessionId: opaqueSessionId, loginResponse } = JSON.parse(resInit.bodyText);
 
     const loginResult = opaque.client.finishLogin({
       clientLoginState,
@@ -79,7 +79,7 @@ export async function changePasswordAurionProcess(username :string, oldPassword 
       }),
     });
 
-    const finalResult = await resChange.json();
+    const finalResult = await JSON.parse(resChange.bodyText);
 
     if (!resChange.ok) {
       throw new Error(finalResult.error || "Erreur lors du changement de mot de passe.");
