@@ -120,21 +120,7 @@ export function wrapAsPgpMimeEncrypted(pgpEncryptedBlob: Blob | string, input: a
   const boundary = generateBoundary();
   const lines = [];
 
-  lines.push(formatHeader('From', formatAddress(input.from)));
-  const toEntries = Array.isArray(input.to) ? input.to : [input.to];
-  const cleanTo = toEntries
-    .map((t: any) => typeof t === 'string' ? t : (t.email || t.addr || ''))
-    .filter(Boolean);
-
-  lines.push(formatHeader('To', cleanTo.join(', ')));
-  
-  if (input.cc?.length) lines.push(formatHeader('Cc', input.cc.map(formatAddress).join(', ')));
-  lines.push(formatHeader('Subject', encodeHeaderValue(input.subject)));
-  lines.push(formatHeader('Date', formatDate(input.date ?? new Date())));
-  lines.push(formatHeader('Message-ID', input.messageId ?? `<${generateUUID()}@pgp.local>`));
-  if (input.inReplyTo) lines.push(formatHeader('In-Reply-To', input.inReplyTo));
-  if (input.references?.length) lines.push(formatHeader('References', input.references.join(' ')));
-  lines.push('MIME-Version: 1.0');
+  lines.push(...envelopeHeaderLines(input));
   
   lines.push(`Content-Type: multipart/encrypted; protocol="application/pgp-encrypted"; boundary="${boundary}"`);
   lines.push('');
@@ -175,21 +161,7 @@ export function wrapAsPgpMimeSigned(
   const boundary = generateBoundary();
   const lines: string[] = [];
 
-  // En-têtes de l'enveloppe extérieure
-  lines.push(formatHeader('From', formatAddress(input.from)));
-  const toEntries = Array.isArray(input.to) ? input.to : [input.to];
-  const cleanTo = toEntries
-    .map((t: any) => typeof t === 'string' ? t : (t.email || t.addr || ''))
-    .filter(Boolean);
-
-  lines.push(formatHeader('To', cleanTo.join(', ')));
-  if (input.cc?.length) lines.push(formatHeader('Cc', input.cc.map(formatAddress).join(', ')));
-  lines.push(formatHeader('Subject', encodeHeaderValue(input.subject)));
-  lines.push(formatHeader('Date', formatDate(input.date ?? new Date())));
-  lines.push(formatHeader('Message-ID', input.messageId ?? `<${generateUUID()}@pgp.local>`));
-  if (input.inReplyTo) lines.push(formatHeader('In-Reply-To', input.inReplyTo));
-  if (input.references?.length) lines.push(formatHeader('References', input.references.join(' ')));
-  lines.push('MIME-Version: 1.0');
+  lines.push(...envelopeHeaderLines(input));
   
   lines.push(`Content-Type: multipart/signed; micalg=pgp-sha256; protocol="application/pgp-signature"; boundary="${boundary}"`);
   lines.push(''); // Ligne vide séparant les headers globaux du premier boundary
@@ -222,20 +194,7 @@ export function wrapAsNormalMessage(
   const boundary = generateBoundary();
   const lines: string[] = [];
 
-  lines.push(formatHeader('From', formatAddress(input.from)));
-  const toEntries = Array.isArray(input.to) ? input.to : [input.to];
-  const cleanTo = toEntries
-    .map((t: any) => typeof t === 'string' ? t : (t.email || t.addr || ''))
-    .filter(Boolean);
-
-  lines.push(formatHeader('To', cleanTo.join(', ')));
-  if (input.cc?.length) lines.push(formatHeader('Cc', input.cc.map(formatAddress).join(', ')));
-  lines.push(formatHeader('Subject', encodeHeaderValue(input.subject)));
-  lines.push(formatHeader('Date', formatDate(input.date ?? new Date())));
-  lines.push(formatHeader('Message-ID', input.messageId ?? `<${generateUUID()}@pgp.local>`));
-  if (input.inReplyTo) lines.push(formatHeader('In-Reply-To', input.inReplyTo));
-  if (input.references?.length) lines.push(formatHeader('References', input.references.join(' ')));
-  lines.push('MIME-Version: 1.0');
+  lines.push(...envelopeHeaderLines(input));
   
   lines.push(`Content-Type: multipart/alternative; boundary="${boundary}"`);
   lines.push('');
@@ -249,7 +208,44 @@ export function wrapAsNormalMessage(
   return new Blob([initialHeaderBytes, clearMimeBytes as BlobPart, closingBytes], { type: 'application/octet-stream' });
 }
 
+export function wrapAsClearMessage(mimeWithoutEnvelope: Blob | Uint8Array | string, input: any): Blob {
+  const headerBytes = new TextEncoder().encode(envelopeHeaderLines(input).join(CRLF) + CRLF);
+  return new Blob([headerBytes, mimeWithoutEnvelope as BlobPart], { type: 'application/octet-stream' });
+}
+
 // ── Low-Level Format Helpers  ─────────────────
+
+const listOf = (input: any): any[] => (input == null ? [] : Array.isArray(input) ? input : [input]);
+
+function formatRecipient(item: any): string {
+  if (typeof item === 'string') return item.trim();
+  if (!item || typeof item !== 'object') return '';
+  const addr = String(item.addr || item.email || item.address || '').trim();
+  if (!addr) return '';
+  return formatAddress({ name: item.name ? String(item.name).trim() : undefined, addr });
+}
+
+function formatRecipients(list: any): string {
+  return listOf(list).map(formatRecipient).filter(Boolean).join(', ');
+}
+
+function envelopeHeaderLines(input: any): string[] {
+  const lines: string[] = [];
+  lines.push(formatHeader('From', formatAddress(input.from)));
+  lines.push(formatHeader('To', formatRecipients(input.to) || 'undisclosed-recipients:;'));
+  const cc = formatRecipients(input.cc);
+  if (cc) lines.push(formatHeader('Cc', cc));
+  const bcc = formatRecipients(input.bcc);
+  if (bcc) lines.push(formatHeader('Bcc', bcc));
+  lines.push(formatHeader('Subject', encodeHeaderValue(input.subject || '')));
+  lines.push(formatHeader('Date', formatDate(input.date ?? new Date())));
+  lines.push(formatHeader('Message-ID', input.messageId ?? `<${generateUUID()}@pgp.local>`));
+  if (input.inReplyTo) lines.push(formatHeader('In-Reply-To', input.inReplyTo));
+  const references = listOf(input.references).filter(Boolean);
+  if (references.length) lines.push(formatHeader('References', references.join(' ')));
+  lines.push('MIME-Version: 1.0');
+  return lines;
+}
 
 function generateBoundary() {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
