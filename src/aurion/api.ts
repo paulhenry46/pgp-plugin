@@ -195,6 +195,12 @@ export class AurionAPI {
     });
   }
 
+  public async deleteTree(): Promise<{ status: string }> {
+    return this.request<{ status: string }>('/api/vault/tree', {
+      method: 'DELETE',
+    });
+  }
+
   public async addMessage(messageCache: EncryptedMessageCache): Promise<{ status: string }> {
     const networkCache = [
       {

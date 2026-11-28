@@ -899,6 +899,7 @@ export function useSettingsLogic() {
       await api.logoutOthers();
       await syncKeysToAurion(api);
       await api.clearMessageCache();
+      await api.deleteTree();
       await api.addMessages(await getAllMessageCache());
       // derivate auth password from secrets to update
       const username = rec.email.split('@')[0];
