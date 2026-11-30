@@ -77,7 +77,7 @@ test('a settings frame reads whether a key is unlocked, never the key', async ()
   assert.equal(await slot.fetchKeyFromBackground('k2'), null);
   assert.deepEqual(await slot.fetchPreviewsBatchFromBackground(['m1']), {});
   assert.deepEqual(await slot.executeSearchInBackground('secretword'), []);
-  assert.deepEqual(Object.keys(globalThis.__pgpSessionHost).sort(), ['initIndex', 'isUnlocked', 'setKey', 'updateIndexEntry']);
+  assert.deepEqual(Object.keys(globalThis.__pgpSessionHost).sort(), ['addCustomSecret', 'getCustomSecret', 'initIndex', 'isUnlocked', 'setKey', 'updateIndexEntry']);
 });
 
 test('the channel hands out nothing', async () => {
