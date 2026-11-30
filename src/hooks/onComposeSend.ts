@@ -2,7 +2,8 @@ import host from '@plugin-host';
 import * as openpgp from 'openpgp'; 
 
 
-import { buildMimeMessage, wrapAsPgpMimeEncrypted, wrapAsPgpMimeSigned } from '../mime/builder.ts';
+import { buildMimeMessage, wrapAsClearMessage, wrapAsPgpMimeEncrypted, wrapAsPgpMimeSigned } from '../mime/builder.ts';
+import { planDeliveries } from '../pgp/send-plan.ts';
 import { pgpSignDetached } from '../pgp/pgp-sign.ts';
 import { pgpEncrypt } from '../pgp/encrypt.ts';
 import { clearArmoredPrivateKeyToPrivateKey, unlockedDecryptMaps } from '../util.ts';
@@ -253,208 +254,59 @@ export async function onComposeSend(req: ComposeRequest): Promise<boolean | unde
       attachments,
     }, false);
 
-    const clearMimeBytesWithID = buildMimeMessage({
-      from,
-      to: req.to,
-      cc: req.cc,
-      subject: req.subject || '',
-      textBody: req.textBody || req.text || '',
-      htmlBody: req.htmlBody || req.html || '',
-      inReplyTo: req.inReplyTo,
-      references: req.references,
-      attachments,
-      messageId
-    });
+    const plan = planDeliveries({ to: req.to, cc: req.cc, bcc: req.bcc, encrypt, foundKeys });
+    const hasEncryptedCopy = !!plan.visiblePgp || plan.bcc.some((copy) => copy.key);
 
-    // 3. Process the 3 scenarios (100% PGP, Mixed, 0% PGP / Signature only)
+    const baseHeaders = { from, subject: req.subject || '', inReplyTo: req.inReplyTo };
+    const encryptedHeaders = { ...baseHeaders, references: req.references, messageId };
+    const clearHeaders = hasEncryptedCopy
+      ? { ...baseHeaders, references: [...(req.references || []), messageId], messageId: messageId.replace('@', '-clear@') }
+      : encryptedHeaders;
 
-    // --- SCENARIO A: 100% PGP (All recipients have a PGP key) ---
-    if (encrypt && nonPgpRecipients.length === 0) {
-      const encryptedBlob = await pgpEncrypt(
-        clearMimeBytes,
-        Object.values(foundKeys),
-        currentKeyRecord.publicKey,
-        signingKeyForPgp
-      );
-
-      // Omit Bcc from MIME headers to maintain privacy
-      const finalEnvelopeBlob = wrapAsPgpMimeEncrypted(encryptedBlob, {
-        from, to: req.to, cc: req.cc, subject: req.subject || '', inReplyTo: req.inReplyTo, references: req.references, messageId
-      });
-
-      const rawBytes = await blobToBytes(finalEnvelopeBlob);
-      // allRecipientEmails includes ALL emails (To + Cc + Bcc) for SMTP/JMAP delivery
-      await host.jmap.sendRaw(bytesArrayBuffer(rawBytes), identityId, { envelopeRecipients: allRecipientEmails });
-    }
-    
-    // --- SCENARIO B: Mixed (Some PGP recipients, some non-PGP) ---
-    else if (encrypt && pgpRecipients.length > 0 && nonPgpRecipients.length > 0) {
-      
-      const clearReferences = req.references 
-        ? `${req.references} ${messageId}` 
-        : messageId;
-
-      const clearMessageId = messageId.replace('@', '-clear@');
-
-      // Helper to extract email address cleanly
-      const getAddrString = (item: any): string => {
-        if (!item) return '';
-        if (typeof item === 'string') return item;
-        return item.addr || item.email || item.address || item.mailbox || '';
-      };
-
-      // Helper for filtering recipient lists
-      const filterRecipients = (list: any, allowedEmails: string[]) => {
-        if (!list) return [];
-        const entries = Array.isArray(list) ? list : [list];
-        const normalizedAllowed = allowedEmails.map(e => e.toLowerCase().trim());
-
-        return entries.filter((item: any) => {
-          const addr = getAddrString(item);
-          return normalizedAllowed.includes(addr.toLowerCase().trim());
-        });
-      };
-
-      // 1. Initial filtering of PGP and Non-PGP recipients
-      let pgpTo = filterRecipients(req.to, pgpRecipients);
-      let pgpCc = filterRecipients(req.cc, pgpRecipients);
-      let pgpBcc = filterRecipients(req.bcc, pgpRecipients);
-
-      let nonPgpTo = filterRecipients(req.to, nonPgpRecipients);
-      let nonPgpCc = filterRecipients(req.cc, nonPgpRecipients);
-      let nonPgpBcc = filterRecipients(req.bcc, nonPgpRecipients);
-
-      // 2. RFC 5322 compliance fallback: Fallback if 'To' is empty after filtering
-      if (pgpTo.length === 0) {
-        pgpTo = pgpCc.length > 0 ? pgpCc : (pgpBcc.length > 0 ? pgpBcc : pgpRecipients);
-        if (pgpCc.length > 0) pgpCc = [];
-      }
-
-      if (nonPgpTo.length === 0) {
-        nonPgpTo = nonPgpCc.length > 0 ? nonPgpCc : (nonPgpBcc.length > 0 ? nonPgpBcc : nonPgpRecipients);
-        if (nonPgpCc.length > 0) nonPgpCc = [];
-      }
-
-      // Build the complete list of envelope recipients for PGP (To + Cc + Bcc)
-      const pgpEnvelopeRecipients = [
-        ...emailsOf(pgpTo),
-        ...emailsOf(pgpCc),
-        ...emailsOf(pgpBcc)
-      ];
-
-      // Build the complete list of envelope recipients for Non-PGP (To + Cc + Bcc)
-      const nonPgpEnvelopeRecipients = [
-        ...emailsOf(nonPgpTo),
-        ...emailsOf(nonPgpCc),
-        ...emailsOf(nonPgpBcc)
-      ];
-
-      // B.1: PGP Envelope (Without including Bcc in visible headers)
-      const encryptedBlob = await pgpEncrypt(
-        clearMimeBytes,
-        Object.values(foundKeys),
-        currentKeyRecord.publicKey,
-        signingKeyForPgp
-      );
-
-      const pgpEnvelopeBlob = wrapAsPgpMimeEncrypted(encryptedBlob, {
-        from, 
-        to: pgpTo, 
-        cc: pgpCc, 
-        subject: req.subject || '', 
-        inReplyTo: req.inReplyTo, 
-        references: req.references, 
-        messageId
-      });
-
-      // B.2: Cleartext / Signed Envelope (Without including Bcc in visible headers)
-      let clearEnvelopeBlob: Blob;
-
+    let signatureBlob: Blob | undefined;
+    const clearCopy = async (to: any[], cc: any[]): Promise<Blob> => {
       if (sign && signingKeyForPgp) {
-        const signatureBlob = await pgpSignDetached(clearMimeBytesWithoutHeaders, signingKeyForPgp);
-        const clearMimeBytesBlob = new Blob([clearMimeBytesWithoutHeaders as BlobPart], { type: 'application/octet-stream' });
-        clearEnvelopeBlob = wrapAsPgpMimeSigned(clearMimeBytesBlob, signatureBlob, {
-          from, 
-          to: nonPgpTo, 
-          cc: nonPgpCc, 
-          subject: req.subject || '', 
-          inReplyTo: req.inReplyTo, 
-          references: [clearReferences], 
-          messageId: clearMessageId,
-        });
-      } else {
-        const clearMimeWithClearID = buildMimeMessage({
-          from,
-          to: nonPgpTo,
-          cc: nonPgpCc,
-          subject: req.subject || '',
-          textBody: req.textBody || req.text || '',
-          htmlBody: req.htmlBody || req.html || '',
-          inReplyTo: req.inReplyTo,
-          references: [clearReferences],
-          attachments,
-          messageId: clearMessageId
-        });
-        clearEnvelopeBlob = new Blob([clearMimeWithClearID as BlobPart], { type: 'application/octet-stream' });
+        signatureBlob ??= await pgpSignDetached(clearMimeBytesWithoutHeaders, signingKeyForPgp);
+        return wrapAsPgpMimeSigned(clearMimeBytesWithoutHeaders, signatureBlob, { ...clearHeaders, to, cc });
       }
+      return wrapAsClearMessage(clearMimeBytesWithoutHeaders, { ...clearHeaders, to, cc });
+    };
+    const encryptedCopy = async (keys: string[], to: any[], cc: any[]): Promise<Blob> => {
+      const encryptedBlob = await pgpEncrypt(clearMimeBytes, keys, currentKeyRecord.publicKey, signingKeyForPgp);
+      return wrapAsPgpMimeEncrypted(encryptedBlob, { ...encryptedHeaders, to, cc });
+    };
 
-      const pgpBytes = await blobToBytes(pgpEnvelopeBlob);
-      const clearBytes = await blobToBytes(clearEnvelopeBlob);
-
-      // B.3: Targeted network deliveries (passing full envelope lists including Bcc)
-      await host.jmap.submitRaw(bytesArrayBuffer(pgpBytes), identityId, { envelopeRecipients: pgpEnvelopeRecipients });
-
-      await host.jmap.submitRaw(bytesArrayBuffer(clearBytes), identityId, { envelopeRecipients: nonPgpEnvelopeRecipients });
-
-      // B.4: Storage in "Sent" folder (Keep encrypted copy with original To/Cc/Bcc recipients for your own records)
-      const sentEnvelopeBlob = wrapAsPgpMimeEncrypted(encryptedBlob, {
-        from, 
-        to: req.to, 
-        cc: req.cc, 
-        bcc: req.bcc, // Optional: preserved in 'Sent' so YOU know who it was sent to
-        subject: req.subject || '', 
-        inReplyTo: req.inReplyTo, 
-        references: req.references, 
-        messageId
-      });
-      const sentBytes = await blobToBytes(sentEnvelopeBlob);
-      await host.jmap.importRaw(bytesArrayBuffer(sentBytes), ['sent']);
+    const deliveries: Array<{ blob: Blob; envelopeRecipients: string[] }> = [];
+    if (plan.visiblePgp) {
+      const { keys, to, cc, envelope } = plan.visiblePgp;
+      deliveries.push({ blob: await encryptedCopy(keys, to, cc), envelopeRecipients: envelope });
+    }
+    if (plan.visibleClear) {
+      const { to, cc, envelope } = plan.visibleClear;
+      deliveries.push({ blob: await clearCopy(to, cc), envelopeRecipients: envelope });
+    }
+    for (const copy of plan.bcc) {
+      const blob = copy.key ? await encryptedCopy([copy.key], req.to, req.cc) : await clearCopy(req.to, req.cc);
+      deliveries.push({ blob, envelopeRecipients: [copy.email] });
     }
 
-    // --- SCÉNARIO C: 0% PGP / Signature only (Zero-Knowledge in Sent) + D. Just decrypted attachments ---
-    else {
-      // C.1: Network envelope (cleartext or signed)
-      let networkEnvelopeBlob: Blob;
-      if (sign && signingKeyForPgp) {// works as well for D because sign = false
-        const signatureBlob = await pgpSignDetached(clearMimeBytesWithoutHeaders, signingKeyForPgp);
-        const clearMimeBytesBlob = new Blob([clearMimeBytesWithoutHeaders as BlobPart], { type: 'application/octet-stream' });
-
-        networkEnvelopeBlob = wrapAsPgpMimeSigned(clearMimeBytesBlob, signatureBlob, {
-          from, to: req.to, cc: req.cc, subject: req.subject || '', inReplyTo: req.inReplyTo, references: req.references, messageId
-        });
-      } else {
-        networkEnvelopeBlob = new Blob([clearMimeBytesWithID as BlobPart], { type: 'application/octet-stream' });
+    if (deliveries.length === 1 && plan.visiblePgp) {
+      const rawBytes = await blobToBytes(deliveries[0].blob);
+      await host.jmap.sendRaw(bytesArrayBuffer(rawBytes), identityId, { envelopeRecipients: deliveries[0].envelopeRecipients });
+    } else {
+      for (const delivery of deliveries) {
+        const bytes = await blobToBytes(delivery.blob);
+        await host.jmap.submitRaw(bytesArrayBuffer(bytes), identityId, { envelopeRecipients: delivery.envelopeRecipients });
       }
 
-      // C.2: Envelope encrypted ONLY with sender's public key for the Sent folder
-      const encryptedForSelfBlob = await pgpEncrypt(
-        clearMimeBytes,
-        [], // No external recipients
-        currentKeyRecord.publicKey, // Sender key only
-        signingKeyForPgp // Signed if requested
-      );
-
-      const sentEnvelopeBlob = justDecryptedAttachments ? networkEnvelopeBlob : wrapAsPgpMimeEncrypted(encryptedForSelfBlob, {
-        from, to: req.to, cc: req.cc, bcc: req.bcc, subject: req.subject || '', inReplyTo: req.inReplyTo, references: req.references, messageId
-      });
-
-      const networkBytes = await blobToBytes(networkEnvelopeBlob);
+      const sentHeaders = { ...encryptedHeaders, to: req.to, cc: req.cc, bcc: req.bcc };
+      const sentEnvelopeBlob = justDecryptedAttachments
+        ? wrapAsClearMessage(clearMimeBytesWithoutHeaders, sentHeaders)
+        : wrapAsPgpMimeEncrypted(
+            await pgpEncrypt(clearMimeBytes, [], currentKeyRecord.publicKey, signingKeyForPgp),
+            sentHeaders,
+          );
       const sentBytes = await blobToBytes(sentEnvelopeBlob);
-
-      // C.3: Network delivery (allRecipientEmails correctly targets To, Cc, and Bcc)
-      await host.jmap.submitRaw(bytesArrayBuffer(networkBytes), identityId, { envelopeRecipients: allRecipientEmails });
-
-      // C.4: Archive encrypted version in "Sent" folder
       await host.jmap.importRaw(bytesArrayBuffer(sentBytes), ['sent']);
     }
 
