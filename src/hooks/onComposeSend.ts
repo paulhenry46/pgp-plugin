@@ -3,7 +3,7 @@ import * as openpgp from 'openpgp';
 
 
 import { buildMimeMessage, wrapAsClearMessage, wrapAsPgpMimeEncrypted, wrapAsPgpMimeSigned } from '../mime/builder.ts';
-import { planDeliveries } from './send-plan.ts';
+import { planDeliveries } from '../pgp/send-plan.ts';
 import { pgpSignDetached } from '../pgp/pgp-sign.ts';
 import { pgpEncrypt } from '../pgp/encrypt.ts';
 import { clearArmoredPrivateKeyToPrivateKey, unlockedDecryptMaps } from '../util.ts';
