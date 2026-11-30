@@ -35,6 +35,8 @@ function visibleGroup(to: any, cc: any, emails: string[], filter: boolean): Visi
   return { to: groupTo, cc: groupCc, envelope: emails };
 }
 
+const normEmail = (email: string): string => email.trim().toLowerCase();
+
 export function planDeliveries(input: {
   to: any;
   cc: any;
@@ -44,11 +46,11 @@ export function planDeliveries(input: {
 }): DeliveryPlan {
   const { to, cc, bcc, encrypt, foundKeys } = input;
 
-  const visible = [...new Set([...emailsOf(listOf(to)), ...emailsOf(listOf(cc))])];
+  const visible = [...new Set([...emailsOf(listOf(to)), ...emailsOf(listOf(cc))].map(normEmail).filter(Boolean))];
   const visibleSet = new Set(visible);
-  const bccOnly = [...new Set(emailsOf(listOf(bcc)))].filter((email) => !visibleSet.has(email));
+  const bccOnly = [...new Set(emailsOf(listOf(bcc)).map(normEmail).filter(Boolean))].filter((email) => !visibleSet.has(email));
 
-  const keyOf = (email: string) => (encrypt ? foundKeys[email] : undefined);
+  const keyOf = (email: string) => (encrypt ? foundKeys[normEmail(email)] : undefined);
 
   const pgpEmails = visible.filter((email) => keyOf(email));
   const clearEmails = visible.filter((email) => !keyOf(email));
@@ -56,7 +58,7 @@ export function planDeliveries(input: {
 
   return {
     visiblePgp: pgpEmails.length > 0
-      ? { ...visibleGroup(to, cc, pgpEmails, mixed), keys: pgpEmails.map((email) => foundKeys[email]) }
+      ? { ...visibleGroup(to, cc, pgpEmails, mixed), keys: pgpEmails.map((email) => foundKeys[normEmail(email)]) }
       : null,
     visibleClear: clearEmails.length > 0 ? visibleGroup(to, cc, clearEmails, mixed) : null,
     bcc: bccOnly.map((email) => {
