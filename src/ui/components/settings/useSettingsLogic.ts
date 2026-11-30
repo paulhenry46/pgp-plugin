@@ -899,6 +899,7 @@ export function useSettingsLogic() {
       await api.logoutOthers();
       await syncKeysToAurion(api);
       await api.clearMessageCache();
+      await api.deleteTree();
       await api.addMessages(await getAllMessageCache());
       // derivate auth password from secrets to update
       const username = rec.email.split('@')[0];
@@ -937,6 +938,8 @@ export function useSettingsLogic() {
       });
 
       host.ui.openExternalUrl(cryptpadDomain + '/drive');
+      // used to force logout only for bulwark and not open another tab
+      host.storage.set('forceLogout', Date.now());
       host.user.logout();
       
       host.toast.success(host.i18n.t('settings.success.key_unlocked', { identity: rec.email || host.i18n.t('settings.label.generic_key') }));
