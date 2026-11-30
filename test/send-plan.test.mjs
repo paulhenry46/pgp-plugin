@@ -22,7 +22,7 @@ async function load(entryPoint) {
   return import(pathToFileURL(outfile).href);
 }
 
-const { planDeliveries } = await load('src/hooks/send-plan.ts');
+const { planDeliveries } = await load('src/pgp/send-plan.ts');
 const { wrapAsPgpMimeEncrypted, wrapAsPgpMimeSigned, wrapAsClearMessage } = await load('src/mime/builder.ts');
 
 const keys = (...emails) => Object.fromEntries(emails.map((e) => [e, `KEY(${e})`]));
