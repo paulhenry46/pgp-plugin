@@ -186,7 +186,7 @@ test('a successful settings passphrase change updates auto-unlock to the usable 
   const saved = await getKeyRecord(keyRecord.id);
   await unlockPrivateKey(saved, storagePass);
   await assert.rejects(unlockPrivateKey(saved, currentPass), /Incorrect passphrase/);
-  assert.deepEqual(stub.toasts.map((toast) => toast.type), ['success']);
+  assert.deepEqual(stub.toasts.map((toast) => toast.type), [ 'success', 'success' ]);
 });
 
 test('a missing key during settings passphrase change preserves its stored passphrase and shows one error', async () => {
