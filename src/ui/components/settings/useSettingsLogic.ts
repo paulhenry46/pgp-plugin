@@ -856,7 +856,7 @@ export function useSettingsLogic() {
       if(dict[rec.id]){
         await persistPassphraseToDangerousStorage(rec.id, result.newPassphrase);
       }
-      
+      host.toast.success("Your passphrase has been successfully changed!");
       host.toast.success(host.i18n.t('settings.success.key_unlocked', { identity: rec.email || host.i18n.t('settings.label.generic_key') }));
       await refresh();
     } catch (err) {
