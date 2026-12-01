@@ -136,12 +136,12 @@ export function useSettingsLogic() {
     try {
       const text = new TextDecoder().decode(await file.arrayBuffer());
       const { keyRecord } = await importOpenPgpPrivateKey(text, storagePass, currentPass);
+      const unlockedSession = await unlockPrivateKey(keyRecord, storagePass);
       
       const hasDefaultKey = keys.some(k => k.default);
       await saveKeyRecord({ ...keyRecord, default: !hasDefaultKey });
       // we autimatically set the imported key as the main key for the mail. User can change the main key later.
       await handleSetMainPrivateKey(keyRecord, true);
-      const unlockedSession = await unlockPrivateKey(keyRecord, storagePass);
 
        broadcastUnlockKey({ 
       id: keyRecord.id, 
