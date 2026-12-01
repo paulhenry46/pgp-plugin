@@ -20,59 +20,48 @@ export async function changePassword(keyID: string, oldPassphrase: string, newPa
   const originalRec = await getKeyRecord(keyID);
 
   if (!originalRec) {
-    host.toast.error(host.i18n.t('settings.error.key_not_found'));
-    return;
+    throw new Error(host.i18n.t('settings.error.key_not_found'));
   }
 
-  try {
-    const oldUnlocked = await unlockPrivateKey(originalRec, oldPassphrase);
-    const { unlockedPrivateKey } = oldUnlocked;
-    const parsedKey = await openpgp.readKey({ armoredKey: unlockedPrivateKey });
-    const reencryptedPgpKey = await openpgp.encryptKey({
-      privateKey: parsedKey as openpgp.PrivateKey,
-      passphrase: newPassphrase
-    });
-    const newArmoredPgpKey = reencryptedPgpKey.armor();
-    const { keyRecord: updatedRecord } = await importOpenPgpPrivateKey(
-      newArmoredPgpKey, 
-      newPassphrase, 
-      newPassphrase
-    );
+  const oldUnlocked = await unlockPrivateKey(originalRec, oldPassphrase);
+  const { unlockedPrivateKey } = oldUnlocked;
+  const parsedKey = await openpgp.readKey({ armoredKey: unlockedPrivateKey });
+  const reencryptedPgpKey = await openpgp.encryptKey({
+    privateKey: parsedKey as openpgp.PrivateKey,
+    passphrase: newPassphrase
+  });
+  const newArmoredPgpKey = reencryptedPgpKey.armor();
+  const { keyRecord: updatedRecord } = await importOpenPgpPrivateKey(
+    newArmoredPgpKey,
+    newPassphrase,
+    newPassphrase
+  );
 
-    updatedRecord.id = originalRec.id;
-    updatedRecord.recoverable = originalRec.recoverable;
-    if (originalRec.default) {
-      updatedRecord.default = true;
-    }
-
-    await saveKeyRecord(updatedRecord);
-    const unlockedSession = await unlockPrivateKey(updatedRecord, newPassphrase, false, true);
-    if (updatedRecord.default && unlockedSession.aesKey && oldUnlocked.aesKey) {
-      const currentCache = await getIndexWithoutBroadcast(oldUnlocked.aesKey, updatedRecord)
-      await changePassphraseForCache(currentCache, unlockedSession.aesKey, updatedRecord.id);
-      await getIndex(unlockedSession.aesKey, updatedRecord);
-    }
-    if (updatedRecord.default && oldUnlocked.hmacKey && unlockedSession.hmacKey) {
-      await reencryptPluginDataForAccount(updatedRecord.accountId ? updatedRecord.accountId : '', oldUnlocked.hmacKey, unlockedSession.hmacKey);
-    }
-
-    broadcastUnlockKey({ 
-      id: updatedRecord.id, 
-      unlockedPrivateKey: unlockedSession.unlockedPrivateKey, 
-      signingKey: unlockedSession.signingKey, 
-      decryptionKey: unlockedSession.decryptionKey,
-      aesKey: unlockedSession.aesKey,
-      hmacKey: unlockedSession.hmacKey
-    });
-
-    host.toast.success("Your passphrase has been successfully changed!");
-
-  } catch (err) {
-    const error = err as Error;
-    host.toast.error(host.i18n.t('settings.error.unlock_failed', { 
-      message: error?.message ? error.message : "Invalid current passphrase." 
-    }));
+  updatedRecord.id = originalRec.id;
+  updatedRecord.recoverable = originalRec.recoverable;
+  if (originalRec.default) {
+    updatedRecord.default = true;
   }
+
+  await saveKeyRecord(updatedRecord);
+  const unlockedSession = await unlockPrivateKey(updatedRecord, newPassphrase, false, true);
+  if (updatedRecord.default && unlockedSession.aesKey && oldUnlocked.aesKey) {
+    const currentCache = await getIndexWithoutBroadcast(oldUnlocked.aesKey, updatedRecord)
+    await changePassphraseForCache(currentCache, unlockedSession.aesKey, updatedRecord.id);
+    await getIndex(unlockedSession.aesKey, updatedRecord);
+  }
+  if (updatedRecord.default && oldUnlocked.hmacKey && unlockedSession.hmacKey) {
+    await reencryptPluginDataForAccount(updatedRecord.accountId ? updatedRecord.accountId : '', oldUnlocked.hmacKey, unlockedSession.hmacKey);
+  }
+
+  broadcastUnlockKey({
+    id: updatedRecord.id,
+    unlockedPrivateKey: unlockedSession.unlockedPrivateKey,
+    signingKey: unlockedSession.signingKey,
+    decryptionKey: unlockedSession.decryptionKey,
+    aesKey: unlockedSession.aesKey,
+    hmacKey: unlockedSession.hmacKey
+  });
 }
 
 async function changePassphraseForCache(decryptedIndex: Record<string, DecryptedCachePayload>, newAesKey: CryptoKey, keyRecordId: string) {

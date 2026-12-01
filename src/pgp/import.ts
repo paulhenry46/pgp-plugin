@@ -56,13 +56,17 @@ export async function importOpenPgpPrivateKey(
     }
 
     if (!privateKey.isDecrypted()) {
-      const decryptedKey = await openpgp.decryptKey({
+      privateKey = await openpgp.decryptKey({
         privateKey,
         passphrase: currentPassphrase
       });
-      if (!decryptedKey) {
-        throw new Error('Invalid passphrase for this OpenPGP private key');
-      }
+    }
+    if (storagePassphrase) {
+      const protectedKey = await openpgp.encryptKey({
+        privateKey: privateKey as openpgp.PrivateKey,
+        passphrase: storagePassphrase
+      });
+      armoredPrivateKeyText = protectedKey.armor();
     }
   } catch (err: any) {
     throw new Error(`OpenPGP key validation failed: ${err.message}`);
@@ -372,10 +376,17 @@ async function deriveSubKey(
 async function encryptPrivateKeyData(
   pkcs8Bytes: ArrayBuffer,
   passphrase: string
-): Promise<EncryptedData & { argon2Params: typeof ARGON2_DEFAULTS }> {
+): Promise<EncryptedData & { argon2Params?: typeof ARGON2_DEFAULTS }> {
   // Génération d'un sel unique de 16 octets
   const salt = crypto.getRandomValues(new Uint8Array(16)).buffer as ArrayBuffer;
   const iv = crypto.getRandomValues(new Uint8Array(12)).buffer as ArrayBuffer;
+
+  // hash-wasm rejects empty passwords; the legacy wrapping format supports them.
+  if (!passphrase) {
+    const wrappingKey = await deriveWrappingKey(passphrase, salt, KDF_ITERATIONS);
+    const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, wrappingKey, pkcs8Bytes);
+    return { encrypted, salt, iv };
+  }
 
   const masterKey = await deriveMasterHkdfKey(passphrase, salt, ARGON2_DEFAULTS);
   const wrappingKey = await deriveSubKey(masterKey, 'pgp-wrapping-key');
