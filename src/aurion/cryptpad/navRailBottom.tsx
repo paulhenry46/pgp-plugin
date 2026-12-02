@@ -2,7 +2,7 @@ import host from '@plugin-host';
 import React, { useState, useCallback } from 'react';
 import { initAurionAPI } from '../utils.ts';
 import { processSecret } from '../secrets/sender.ts';
-import { config } from '../../shared.ts';
+import { config, settings } from '../../shared.ts';
 import { sendToBridgeIframe } from '../secrets/sender.ts';
 import { fetchCryptDriveSecret, fetchCryptDriveTreeSecret } from './utils.ts';
 
@@ -76,6 +76,7 @@ export function Navbar() {
         mail: email,
         server: serverUrl,
         color: avatarColor,
+        dangerousTreeSecretStorage : settings().StoreDangerous && await config('allowPersistentKeys') === true,
         treeSecret: { id: treeId, seed: treeSeedHex, iv: treeIvHex },
         aurionToken: api.getToken(),
         logoutAll: logOutAll ? Date.now() : false,
