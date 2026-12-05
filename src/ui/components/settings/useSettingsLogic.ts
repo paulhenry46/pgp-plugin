@@ -896,7 +896,6 @@ export function useSettingsLogic() {
         oldSecret: { id: oldId, seed: oldSecretEncryptedData.seedHex, iv: oldSecretEncryptedData.ivHex },
         newSecret: { id: newId, seed: newSecretEncryptedData.seedHex, iv: newSecretEncryptedData.ivHex }
       });
-      await api.logoutOthers();
       await syncKeysToAurion(api);
       await api.clearMessageCache();
       await api.deleteTree();

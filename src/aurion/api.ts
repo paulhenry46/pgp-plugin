@@ -139,17 +139,6 @@ export class AurionAPI {
     return data;
   }
 
-  public async logoutOthers(): Promise<LoginResponse> {
-    const data = await this.request<LoginResponse>('/api/auth/logout-others', {
-      method: 'POST',
-    });
-
-    if (data.token) {
-      this.setToken(data.token);
-    }
-    return data;
-  }
-
   // ==========================================
   // 2. PGP VAULT
   // ==========================================
