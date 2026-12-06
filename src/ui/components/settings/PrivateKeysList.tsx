@@ -255,7 +255,7 @@ export function PrivateKeysSection({
                             <span>{host.i18n.t('settings.action.unlock')} (Recovery)</span>
                           </button>
                         )}
-                        {unlocked[rec.id] && (
+                        {unlocked[rec.id] && false && (// removed change passphrase in the key settings in favor of the danger zone, which is more clear about consequences.
                           <button
                             type="button"
                             role="menuitem"
@@ -423,7 +423,7 @@ export function PrivateKeysSection({
 
                         <div className="menu-separator" role="separator"></div>
 
-                        {/* Delete / Suppression */}
+                        {/* 
                         <button
                           type="button"
                           role="menuitem"
@@ -442,7 +442,7 @@ export function PrivateKeysSection({
                             <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
                           </svg>
                           <span>{host.i18n.t('settings.action.delete')}</span>
-                        </button>
+                        </button> */}
                       </div>
                     )}
                   </div>

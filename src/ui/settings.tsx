@@ -8,6 +8,8 @@ import { PrivateKeysSection } from './components/settings/PrivateKeysList.tsx';
 import { PublicKeysSection } from './components/settings/PublicKeysList.tsx';
 import { ProModeToggle } from './components/settings/AccountSelector.tsx';
 import { AccountState } from './components/settings/AccountState.tsx';
+import { DangerZone } from '../aurion/components/DangerZone.tsx';
+import { openCryptpad } from '../aurion/cryptpad/utils.ts';
 
 export function SettingsSection() {
 const {
@@ -275,6 +277,12 @@ const {
         onExportJSON={handleExportJSON}
         onImportJSON={handleImportJSON}
         accountId={selectedAccountId}
+      />
+      <DangerZone
+      busy={busy}
+      accountId={selectedAccountId}
+      onChangePassphrase={changePass}
+      onGlobalLogout={()=> {openCryptpad(true)}}
       />
     </div>
   );

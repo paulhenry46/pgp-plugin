@@ -411,7 +411,18 @@
       "tree.picker.selectFiles" : "Select one or more files to generate a share link.",
       "tree.attachMenu" : "Attach from Cryptpad",
       "tree.picker.parentFolder" : "Parent folder",
-      "tree.picker.emptyFolder" : "This folder is empty."
+      "tree.picker.emptyFolder" : "This folder is empty.",
+      "settings.danger.change_passphrase_title" : "Change password",
+      "settings.danger.change_passphrase_desc" : "Change your account password.",
+      "settings.danger.change_passphrase_action" : "Change",
+      "settings.danger.logout_title" : "Logout",
+      "settings.danger.logout_desc" : "Logout from this account. It is adviced if you use a shared computer.",
+      "settings.danger.logout_action" : "Logout",
+      "settings.danger.global_logout_title" : "Global logout",
+      "settings.danger.global_logout_desc" : "Disconnect all connected sessions. It is usefull after a password change to invalidate all others sessions.",
+      "settings.danger.global_logout_action" : "Disconnect",
+      "settings.danger_zone_title" : "Account settings",
+      "settings.danger_zone_desc" : "Manage your account and sessions with these settings. "
     }
   }
 }
