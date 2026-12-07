@@ -936,7 +936,7 @@ export function useSettingsLogic() {
         confirmLabel: host.i18n.t('settings.action.ok'),
       });
 
-      host.ui.openExternalUrl(cryptpadDomain + '/drive');
+      host.ui.openExternalUrl(cryptpadDomain + '/login?from=aurion');
       
       host.toast.success(host.i18n.t('settings.success.key_unlocked', { identity: rec.email || host.i18n.t('settings.label.generic_key') }));
       await refresh();
