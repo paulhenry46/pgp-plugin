@@ -61,4 +61,9 @@ export async function openCryptpad(logOutAll: boolean = false){
           });
     
           host.ui.openExternalUrl(`${cryptpadDomain}/login?from=aurion`);
+          if(logOutAll){
+            await host.storage.set('logoutAsked', Date.now());
+            await host.storage.set('forceLogout', Date.now());
+            host.user.logout()
+          }
 }
