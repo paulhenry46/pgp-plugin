@@ -98,6 +98,12 @@
       "label": "External SSO",
       "description": "Use external SSO to login to AurionMail",
       "default": false
+    },
+    "AutoGenerate": {
+      "type": "boolean",
+      "label": "Auto generate keys",
+      "description": "When users login for first time, generate their key without asking",
+      "default": true
     }
     
   },

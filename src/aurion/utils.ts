@@ -1,5 +1,5 @@
 import { AurionAPI } from './api.ts';
-import { readSecret, getToken, setToken, removeSecret, clearDangerousStorage, loadDangerousPassphrases, getKeyRecord, persistPassphraseToDangerousStorage, readTempToken, deleteAllKeyRecords, getPluginsDataForAccount, getPluginsData, savePluginData, deleteAllPluginsData } from '../storage.ts';
+import { readSecret, getToken, setToken, removeSecret, clearDangerousStorage, loadDangerousPassphrases, getKeyRecord, persistPassphraseToDangerousStorage, readTempToken, deleteAllKeyRecords, getPluginsDataForAccount, getPluginsData, savePluginData, deleteAllPluginsData, KeyRecord } from '../storage.ts';
 import  host  from '@plugin-host';
 import { 
   listKeyRecords, 
@@ -8,14 +8,14 @@ import {
   clearAllMessageCache, 
   saveMessageCache, 
 } from '../storage.ts';
-import { generateUUID } from '../util.ts';
+import { EncryptionAtRestConfig, generateUUID, PublicKeyInput } from '../util.ts';
 import { consumeSecret } from './secrets/client.ts';
 import { config, settings } from '../shared.ts';
-import { argon2id } from 'hash-wasm';
+import * as openpgp from 'openpgp';
 import { broadcastUnlockKey } from '../pgp/session-broadcast.ts';
-import { unlockPrivateKey } from '../pgp/import.ts';
+import { importOpenPgpPrivateKey, unlockPrivateKey } from '../pgp/import.ts';
 import {CHANNEL_NAME} from '../pgp/session-broadcast.ts';
-import { broadcastInitializeMasterPass, initAurionBackgroundSessionListener } from './session-broadcast.ts';
+import { broadcastInitializeMasterPass, getMasterPass, initAurionBackgroundSessionListener } from './session-broadcast.ts';
 import { sendToBridgeIframe } from './secrets/sender.ts';
 
 export async function initAurionAPI(): Promise<AurionAPI> {
@@ -75,7 +75,6 @@ export async function activateAurionAPI(): Promise<boolean> {
 async function restoreKeys(masterPass: string): Promise<void> {
 
   try {
-    console.log("Restoring keys from dangerous storage with masterPass:", masterPass);
     broadcastInitializeMasterPass(masterPass);
     console.log("Broadcasted masterPass to background session listener.");
     const keys = await listKeyRecords()
@@ -116,7 +115,7 @@ async function restoreKeys(masterPass: string): Promise<void> {
 export async function syncfromAurion(api: AurionAPI): Promise<void> {
   // 1. Récupération des données du coffre-fort distant
   const vaultData = await api.getVault();
-  console.log("Données du coffre-fort récupérées depuis Aurion:", vaultData);
+  console.log("Vault data from Aurion:", vaultData);
 
   const remoteKeys = vaultData.keys || [];
   const remoteMessageCache = vaultData.messageCache || [];
@@ -178,4 +177,109 @@ async function GiveSSOTokenToSSO(api: AurionAPI): Promise<boolean> {
     host.toast.error(`An error occurred while transfering the SSO TOKEN: ${error}`);
     return false;
   }
+}
+
+
+export async function generateKeyOnActivate() {
+    try {
+      const account = (await host.user.getAccounts())[0]
+      const data = {pass: '', email: account.email, name: account.username}
+          if(!data.pass || data.pass.trim() === ""){
+            const masterPass = await getMasterPass();
+            if(masterPass){
+            //AURION there is no pass, so we get from ram the MasterPass
+            data.pass = masterPass;
+            }
+          }
+          if(!data.pass || data.pass.trim() === ""){
+            host.toast.error('error when gnerating key, no passphrase provided');
+            return;
+          }
+      let privateKey: string;
+
+      if (settings().generateKey == 'ed25519Legacy') {
+        ({ privateKey } = await openpgp.generateKey({
+          type: 'ecc',
+          curve: 'ed25519Legacy',
+          userIDs: [{ name: data.name, email: data.email }],
+          passphrase: data.pass,
+          subkeys: [
+            {
+              type: 'ecc',
+              curve: 'curve25519Legacy',
+              sign: false
+            }
+          ],
+          format: 'armored'
+        }));
+      } else if (settings().generateKey == 'curve25519') {
+        ({ privateKey } = await openpgp.generateKey({
+          type: 'curve25519',
+          userIDs: [{ name: data.name, email: data.email }],
+          passphrase: data.pass,
+          subkeys: [{ type: 'curve25519', sign: false }],
+          format: 'armored'
+        }));
+      } else {
+        ({ privateKey } = await openpgp.generateKey({
+          type: 'rsa',
+          rsaBits: 4096,
+          userIDs: [{ name: data.name, email: data.email }],
+          passphrase: data.pass,
+          format: 'armored'
+        }));
+      }
+      //if there is not default key, set this one as default
+      // Check for an existing default key
+      let keyRecord = (await importOpenPgpPrivateKey(String(privateKey), data.pass, data.pass)).keyRecord;
+
+        await handleSetServerSideEncryption(keyRecord);
+
+      // Save the key record with the appropriate flags
+      keyRecord = {...keyRecord,
+        default: true,
+        main: true,
+        recoverable: false,
+        serverSide: true
+      };
+
+    await saveKeyRecord(keyRecord);
+
+    const unlockedSession = await unlockPrivateKey(keyRecord, data.pass);
+
+    broadcastUnlockKey({ 
+      id: keyRecord.id, 
+      unlockedPrivateKey: unlockedSession.unlockedPrivateKey, 
+      signingKey: unlockedSession.signingKey, 
+      decryptionKey: unlockedSession.decryptionKey,
+      aesKey: unlockedSession.aesKey,
+      hmacKey: unlockedSession.hmacKey
+    });
+
+      
+      host.toast.success(host.i18n.t('settings.success.key_generated'));
+    } catch (err: any) {
+      host.toast.error(host.i18n.t('settings.error.generic_failure', { message: err.message }));
+    }
+}
+
+
+async function handleSetServerSideEncryption(k: KeyRecord) {
+    try {
+        const pkey = k.publicKey;
+        const inputPayload: PublicKeyInput ={
+          description: "Key imported by PGP True E2E Bulwark Plugin",
+          key: pkey,
+        }
+        const pkeyId = await host.crypto.createPublicKey(inputPayload);
+        const configInput: EncryptionAtRestConfig = {  
+          type: "Aes256",
+          publicKeyId: pkeyId,
+        }
+        await host.crypto.setEncryptionAtRest(configInput);
+
+    } catch (err) {
+      const error = err as Error;
+      host.toast.error(host.i18n.t('settings.error.generic', { message: error?.message ? error.message : String(err) }));
+    }
 }

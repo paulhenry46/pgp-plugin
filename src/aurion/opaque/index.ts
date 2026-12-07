@@ -85,7 +85,7 @@ export async function changePasswordAurionProcess(username :string, oldPassword 
       throw new Error(finalResult.error || "Erreur lors du changement de mot de passe.");
     }
 
-    console.log("Mot de passe changé avec succès !");
+    console.log("Password successfully changed");
     return finalResult; // { success: true }
 
   } catch (error) {

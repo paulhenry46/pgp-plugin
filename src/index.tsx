@@ -20,7 +20,7 @@ import { onAfterLogout } from './hooks/onAfterLogout.ts';
 import {onBeforeComposeOpenToReply, onBeforeComposeOpenToReplyAll, onBeforeComposeOpenToForward} from './hooks/onBeforeComposeOpenTo.ts';
 import { main } from './migrations/2.0.0.ts';
 import {onBeforeEmailSend} from './hooks/onBeforeEmailSend.ts';
-import { activateAurionAPI } from './aurion/utils.ts';
+import { activateAurionAPI, generateKeyOnActivate } from './aurion/utils.ts';
 import { Navbar } from './aurion/cryptpad/navRailBottom.tsx';
 import { onBeforeLogout } from './aurion/onBeforeLogout.ts';
 import { shareLinksFromCryptPad } from './aurion/cryptpad/tree/index.ts';
@@ -126,6 +126,9 @@ export async function activate(api :any) {
     await clearDangerousStorage();
   }
   api.log.info('OpenPGP plugin activated with memory-only session management.');
+  if(await config('AutoGenerate') === true && !(await getDefaultKeyRecord())){
+    await generateKeyOnActivate();
+  }
   if(await config('forceEncryption') === true && !(await getDefaultKeyRecord())){
     api.ui.confirm({
       title: api.i18n.t('prompt.no_default_key.title'),
