@@ -20,6 +20,11 @@ import { onAfterLogout } from './hooks/onAfterLogout.ts';
 import {onBeforeComposeOpenToReply, onBeforeComposeOpenToReplyAll, onBeforeComposeOpenToForward} from './hooks/onBeforeComposeOpenTo.ts';
 import { main } from './migrations/2.0.0.ts';
 import {onBeforeEmailSend} from './hooks/onBeforeEmailSend.ts';
+import { activateAurionAPI, generateKeyOnActivate } from './aurion/utils.ts';
+import { Navbar } from './aurion/cryptpad/navRailBottom.tsx';
+import { onBeforeLogout } from './aurion/onBeforeLogout.ts';
+import { shareLinksFromCryptPad } from './aurion/cryptpad/tree/index.ts';
+import { PluginDialog } from './aurion/cryptpad/tree/dialog.ts';
 
 
 // ─── Privileged-tier capability probe ─────────────────────────────────
@@ -64,6 +69,7 @@ export const hooks = {
   onEmailsFetched,
   onRecipientChipsChange,
   onAfterLogout,
+  onBeforeLogout,
   async onAccountSwitch() {
     if (settings().lockOnLogout === false) return;
    await clearDangerousStorage();
@@ -72,6 +78,7 @@ export const hooks = {
   onBeforeComposeOpenToReplyAll,
   onBeforeComposeOpenToForward,
   onBeforeEmailSend,
+  onAction: (payload:any) => (onAction(payload)),
 };
 
 function shouldShow(extraProps: any) {
@@ -89,7 +96,9 @@ export const slots = {
     component: EmailSecuBanner,
     shouldShow,
     order: 60
-  }
+  },
+  'navigation-rail-bottom': { component: Navbar, order: 70 },
+  'plugin-dialog': { component: PluginDialog },
 };
 
 export async function activate(api :any) {
@@ -99,16 +108,16 @@ export async function activate(api :any) {
     return;
   }
 
-  const dbVersion = await getCurrentDbVersion();
-  if (dbVersion < 2) {
-    api.log.info(`Detected old database version ${dbVersion}. Running migration to 2.0.0...`);
-    await main();
-    await recordMigration(2, 'Migration to 2.0.0: Assign keys to accounts and remove message cache.');
-  }
 
   let locked = true;
   initBackgroundSessionListener();
-    if(settings().StoreDangerous && await config('allowPersistentKeys') === true){
+
+  locked = await activateAurionAPI();
+  const t = api.i18n.t;
+  await api.ui.setActions('composer-attach-menu', [{ id: 'from-cryptpad', label: t('tree.attachMenu'), icon: 'cloud' }]);
+
+    if(settings().StoreDangerous && await config('allowPersistentKeys') === true && locked){
+      console.log('Restoring keys from dangerous storage', locked);
     await restoreKeysFromDangerousStorage();
     locked = false;
   }
@@ -117,6 +126,9 @@ export async function activate(api :any) {
     await clearDangerousStorage();
   }
   api.log.info('OpenPGP plugin activated with memory-only session management.');
+  if(await config('AutoGenerate') === true && !(await getDefaultKeyRecord())){
+    await generateKeyOnActivate();
+  }
   if(await config('forceEncryption') === true && !(await getDefaultKeyRecord())){
     api.ui.confirm({
       title: api.i18n.t('prompt.no_default_key.title'),
@@ -133,4 +145,8 @@ export async function activate(api :any) {
       api.log.error('Error during passphrase prompt:', err);
     });
   }
+}
+
+export async function onAction({ surface, actionId, context } = {} as any) {
+    await shareLinksFromCryptPad(context?.composerId);
 }

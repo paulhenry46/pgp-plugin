@@ -23,19 +23,45 @@ export async function changePassword(keyID: string, oldPassphrase: string, newPa
     throw new Error(host.i18n.t('settings.error.key_not_found'));
   }
 
-  const oldUnlocked = await unlockPrivateKey(originalRec, oldPassphrase);
-  const { unlockedPrivateKey } = oldUnlocked;
-  const parsedKey = await openpgp.readKey({ armoredKey: unlockedPrivateKey });
-  const reencryptedPgpKey = await openpgp.encryptKey({
-    privateKey: parsedKey as openpgp.PrivateKey,
-    passphrase: newPassphrase
-  });
-  const newArmoredPgpKey = reencryptedPgpKey.armor();
-  const { keyRecord: updatedRecord } = await importOpenPgpPrivateKey(
-    newArmoredPgpKey,
-    newPassphrase,
-    newPassphrase
-  );
+    const oldUnlocked = await unlockPrivateKey(originalRec, oldPassphrase);
+    const { unlockedPrivateKey } = oldUnlocked;
+    const parsedKey = await openpgp.readKey({ armoredKey: unlockedPrivateKey });
+    const reencryptedPgpKey = await openpgp.encryptKey({
+      privateKey: parsedKey as openpgp.PrivateKey,
+      passphrase: newPassphrase
+    });
+    const newArmoredPgpKey = reencryptedPgpKey.armor();
+    const { keyRecord: updatedRecord } = await importOpenPgpPrivateKey(
+      newArmoredPgpKey, 
+      newPassphrase, 
+      newPassphrase
+    );
+
+    updatedRecord.id = originalRec.id;
+    updatedRecord.recoverable = originalRec.recoverable;
+    if (originalRec.default) {
+      updatedRecord.default = true;
+    }
+
+    await saveKeyRecord(updatedRecord, false);
+    const unlockedSession = await unlockPrivateKey(updatedRecord, newPassphrase, false, true);
+    if (updatedRecord.default && unlockedSession.aesKey && oldUnlocked.aesKey) {
+      const currentCache = await getIndexWithoutBroadcast(oldUnlocked.aesKey, updatedRecord)
+      await changePassphraseForCache(currentCache, unlockedSession.aesKey, updatedRecord.id);
+      await getIndex(unlockedSession.aesKey, updatedRecord);
+    }
+    if (updatedRecord.default && oldUnlocked.hmacKey && unlockedSession.hmacKey) {
+      await reencryptPluginDataForAccount(updatedRecord.accountId ? updatedRecord.accountId : '', oldUnlocked.hmacKey, unlockedSession.hmacKey);
+    }
+
+    broadcastUnlockKey({ 
+      id: updatedRecord.id, 
+      unlockedPrivateKey: unlockedSession.unlockedPrivateKey, 
+      signingKey: unlockedSession.signingKey, 
+      decryptionKey: unlockedSession.decryptionKey,
+      aesKey: unlockedSession.aesKey,
+      hmacKey: unlockedSession.hmacKey
+    });
 
   updatedRecord.id = originalRec.id;
   updatedRecord.recoverable = originalRec.recoverable;
