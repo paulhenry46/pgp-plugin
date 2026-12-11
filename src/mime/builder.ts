@@ -217,8 +217,29 @@ export function wrapAsClearMessage(mimeWithoutEnvelope: Blob | Uint8Array | stri
 
 const listOf = (input: any): any[] => (input == null ? [] : Array.isArray(input) ? input : [input]);
 
+function parseAddressString(raw: string): { name?: string; addr: string } | null {
+  const trimmed = raw.trim();
+  const match = trimmed.match(/^(?:"?([^"]*?)"?\s*)?<([^<>@\s]+@[^<>@\s]+)>$/);
+  if (!match) return null;
+
+  const addr = match[2].trim();
+  const name = match[1]?.trim().replace(/^"|"$/g, '').trim();
+
+  return {
+    name: name || undefined,
+    addr,
+  };
+}
+
 function formatRecipient(item: any): string {
-  if (typeof item === 'string') return item.trim();
+  if (typeof item === 'string') {
+    const parsed = parseAddressString(item);
+    if (parsed) {
+      return formatAddress(parsed);
+    }
+    return item.trim();
+  }
+  
   if (!item || typeof item !== 'object') return '';
   const addr = String(item.addr || item.email || item.address || '').trim();
   if (!addr) return '';
