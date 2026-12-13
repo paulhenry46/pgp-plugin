@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import host from '@plugin-host';
 import {
   ListProxiesResponse,
   ProxyAccountInfo,
@@ -20,14 +21,14 @@ function formatStateBadge(state: ProxyAccountInfo['state']): {
   switch (state) {
     case 'held':
       return {
-        label: 'En veille (held)',
+        label: host.i18n.t('settings.proxy.state_held'),
         bg: 'rgba(220, 38, 38, 0.1)',
         color: 'var(--color-destructive, #dc2626)',
         border: 'rgba(220, 38, 38, 0.35)',
       };
     case 'pending_password_reset':
       return {
-        label: 'Changement de mot de passe requis',
+        label: host.i18n.t('settings.proxy.state_pending_reset'),
         bg: 'rgba(217, 119, 6, 0.12)',
         color: '#b45309',
         border: 'rgba(217, 119, 6, 0.35)',
@@ -35,7 +36,7 @@ function formatStateBadge(state: ProxyAccountInfo['state']): {
     case 'active':
     default:
       return {
-        label: 'Actif',
+        label: host.i18n.t('settings.proxy.state_active'),
         bg: 'rgba(22, 163, 74, 0.1)',
         color: '#15803d',
         border: 'rgba(22, 163, 74, 0.3)',
@@ -69,7 +70,7 @@ export function ProxySection({ accountId, busy = false }: ProxySectionProps) {
         proxies: res.proxies || [],
       });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Impossible de charger les procurations.');
+      setErrorMsg(err instanceof Error ? err.message : host.i18n.t('settings.proxy.err_load'));
     } finally {
       setLoadingList(false);
     }
@@ -90,10 +91,10 @@ export function ProxySection({ accountId, busy = false }: ProxySectionProps) {
     try {
       await (await initAurionAPI()).addProxy({ proxyUsername: clean });
       setNewProxyUsername('');
-      setInfoMsg(`Procuration accordée à ${clean}.`);
+      setInfoMsg(`${host.i18n.t('settings.proxy.info_added')} ${clean}.`);
       await loadProxies();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Erreur lors de l'ajout du mandataire.");
+      setErrorMsg(err instanceof Error ? err.message : host.i18n.t('settings.proxy.err_add'));
     } finally {
       setActionBusyKey(null);
     }
@@ -106,10 +107,10 @@ export function ProxySection({ accountId, busy = false }: ProxySectionProps) {
     setInfoMsg(null);
     try {
       await (await initAurionAPI()).removeProxy({ proxyId: proxy.id });
-      setInfoMsg(`Procuration retirée pour ${proxy.username}.`);
+      setInfoMsg(`${host.i18n.t('settings.proxy.info_removed')} ${proxy.username}.`);
       await loadProxies();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Erreur lors de la suppression.');
+      setErrorMsg(err instanceof Error ? err.message : host.i18n.t('settings.proxy.err_remove'));
     } finally {
       setActionBusyKey(null);
     }
@@ -123,10 +124,10 @@ export function ProxySection({ accountId, busy = false }: ProxySectionProps) {
     try {
       const res = await (await initAurionAPI()).holdAccount({ targetUserId: target.id });
       setActiveCodeBox({ code: res, regenerated: false, copied: false });
-      setInfoMsg(`Le compte ${target.username} a été mis en veille.`);
+      setInfoMsg(`${host.i18n.t('settings.proxy.info_held')} ${target.username}.`);
       await loadProxies();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Erreur lors de la mise en veille.');
+      setErrorMsg(err instanceof Error ? err.message : host.i18n.t('settings.proxy.err_hold'));
     } finally {
       setActionBusyKey(null);
     }
@@ -140,9 +141,9 @@ export function ProxySection({ accountId, busy = false }: ProxySectionProps) {
     try {
       const res = await (await initAurionAPI()).regenerateUnlockCode({ targetUserId: target.id });
       setActiveCodeBox({ code: res, regenerated: true, copied: false });
-      setInfoMsg(`Nouveau code généré pour ${target.username}.`);
+      setInfoMsg(`${host.i18n.t('settings.proxy.info_regenerated')} ${target.username}.`);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Erreur lors de la régénération du code.');
+      setErrorMsg(err instanceof Error ? err.message : host.i18n.t('settings.proxy.err_regenerate'));
     } finally {
       setActionBusyKey(null);
     }
@@ -153,19 +154,17 @@ export function ProxySection({ accountId, busy = false }: ProxySectionProps) {
       await navigator.clipboard.writeText(codeStr);
       setActiveCodeBox((prev) => (prev ? { ...prev, copied: true } : null));
     } catch {
-      setErrorMsg('Copie automatique impossible, sélectionnez le code manuellement.');
+      setErrorMsg(host.i18n.t('settings.proxy.err_copy'));
     }
   }
 
   const cardStyle: React.CSSProperties = {
-    border: '1px solid var(--color-border, #e2e8f0)',
-    borderRadius: '0.5rem',
-    backgroundColor: 'var(--color-background, #ffffff)',
-    color: 'var(--color-foreground, #0f172a)',
-    padding: '16px',
     display: 'flex',
     flexDirection: 'column',
     gap: '16px',
+    borderTop: '1px solid var(--color-border, #e2e8f0)',
+    paddingTop: '16px',
+    marginTop: '8px'
   };
 
   const subBoxStyle: React.CSSProperties = {
@@ -218,25 +217,16 @@ export function ProxySection({ accountId, busy = false }: ProxySectionProps) {
   };
 
   return (
-    <section style={cardStyle} aria-label="Procuration et mise en veille d'urgence">
+    <section style={cardStyle} aria-label={host.i18n.t('settings.proxy.title')}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
         <div>
-          <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 600 }}>
-            Procuration &amp; mise en veille d&apos;urgence
+          <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 600 }}>
+            {host.i18n.t('settings.proxy.title')}
           </h3>
-          <p style={{ margin: '4px 0 0', fontSize: '0.875rem', color: 'var(--color-muted-foreground, #64748b)' }}>
-            Désignez des personnes de confiance pouvant bloquer votre compte à distance sans lire vos données, ou gérez les comptes dont vous êtes mandataire.
+          <p style={{ margin: '4px 0 0', fontSize: '13px', color: 'var(--color-muted-foreground, #64748b)' }}>
+            {host.i18n.t('settings.proxy.desc')}
           </p>
         </div>
-        <button
-          type="button"
-          className="composer-btn"
-          style={{ height: '2rem', padding: '0 0.75rem', fontSize: '0.8125rem' }}
-          disabled={isDisabled}
-          onClick={() => void loadProxies()}
-        >
-          {loadingList ? 'Chargement...' : 'Actualiser'}
-        </button>
       </div>
 
       {errorMsg && (
@@ -284,20 +274,22 @@ export function ProxySection({ accountId, busy = false }: ProxySectionProps) {
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
             <strong style={{ fontSize: '0.875rem' }}>
-              {activeCodeBox.regenerated ? 'Nouveau code de déblocage' : 'Code de déblocage généré'} —{' '}
-              <code>{activeCodeBox.code.username}</code>
+              {activeCodeBox.regenerated
+                ? host.i18n.t('settings.proxy.code_regenerated_title')
+                : host.i18n.t('settings.proxy.code_generated_title')}{' '}
+              — <code>{activeCodeBox.code.username}</code>
             </strong>
             <button
               type="button"
               className="menu-dots-btn"
               onClick={() => setActiveCodeBox(null)}
-              aria-label="Fermer l'affichage du code"
+              aria-label={host.i18n.t('settings.proxy.close_code')}
             >
               ✕
             </button>
           </div>
           <p style={{ margin: 0, fontSize: '0.8125rem', color: 'var(--color-muted-foreground, #64748b)' }}>
-            Transmettez ce code unique aux personnes autorisées. Le propriétaire devra fournir ce code et son mot de passe, puis changer de mot de passe pour réactiver le compte.
+            {host.i18n.t('settings.proxy.code_hint')}
           </p>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             <code
@@ -319,7 +311,7 @@ export function ProxySection({ accountId, busy = false }: ProxySectionProps) {
               style={{ height: '2rem', padding: '0 0.75rem', fontSize: '0.8125rem' }}
               onClick={() => void handleCopyCode(activeCodeBox.code.unlock_code)}
             >
-              {activeCodeBox.copied ? 'Copié' : 'Copier'}
+              {activeCodeBox.copied ? host.i18n.t('settings.proxy.copied') : host.i18n.t('settings.proxy.copy')}
             </button>
           </div>
         </div>
@@ -328,7 +320,7 @@ export function ProxySection({ accountId, busy = false }: ProxySectionProps) {
       {/* 1. Personnes ayant procuration sur mon compte */}
       <div style={subBoxStyle}>
         <div style={{ fontSize: '0.875rem', fontWeight: 600 }}>
-          Mes mandataires (peuvent mettre mon compte en veille)
+          {host.i18n.t('settings.proxy.my_proxies_title')}
         </div>
 
         <form style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -336,10 +328,10 @@ export function ProxySection({ accountId, busy = false }: ProxySectionProps) {
             type="text"
             value={newProxyUsername}
             onChange={(e) => setNewProxyUsername(e.target.value)}
-            placeholder="Nom d'utilisateur de confiance..."
+            placeholder={host.i18n.t('settings.proxy.add_placeholder')}
             disabled={isDisabled}
             style={inputStyle}
-            aria-label="Nom d'utilisateur à ajouter comme mandataire"
+            aria-label={host.i18n.t('settings.proxy.add_placeholder')}
           />
           <button
             className="composer-btn"
@@ -347,13 +339,13 @@ export function ProxySection({ accountId, busy = false }: ProxySectionProps) {
             type="button"
             onClick={(e) => void handleAddProxy(e)}
           >
-            {actionBusyKey === 'add-proxy' ? 'Ajout...' : 'Ajouter'}
+            {actionBusyKey === 'add-proxy' ? host.i18n.t('settings.proxy.adding') : host.i18n.t('settings.proxy.add_btn')}
           </button>
         </form>
 
         {data.proxies.length === 0 ? (
           <p style={{ margin: 0, fontSize: '0.8125rem', color: 'var(--color-muted-foreground, #64748b)' }}>
-            Aucun mandataire configuré sur ce compte.
+            {host.i18n.t('settings.proxy.no_proxies')}
           </p>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -383,7 +375,7 @@ export function ProxySection({ accountId, busy = false }: ProxySectionProps) {
                     disabled={isDisabled}
                     onClick={() => void handleRemoveProxy(proxy)}
                   >
-                    {isRemoving ? 'Suppression...' : 'Retirer'}
+                    {isRemoving ? host.i18n.t('settings.proxy.removing') : host.i18n.t('settings.proxy.remove_btn')}
                   </button>
                 </div>
               );
@@ -395,12 +387,12 @@ export function ProxySection({ accountId, busy = false }: ProxySectionProps) {
       {/* 2. Comptes sur lesquels j'ai procuration */}
       <div style={subBoxStyle}>
         <div style={{ fontSize: '0.875rem', fontWeight: 600 }}>
-          Comptes dont je suis mandataire (mise en veille &amp; code de déblocage)
+          {host.i18n.t('settings.proxy.proxy_for_title')}
         </div>
 
         {data.proxy_for.length === 0 ? (
           <p style={{ margin: 0, fontSize: '0.8125rem', color: 'var(--color-muted-foreground, #64748b)' }}>
-            Vous n&apos;avez pas de procuration active sur d&apos;autres comptes.
+            {host.i18n.t('settings.proxy.no_proxy_for')}
           </p>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -437,23 +429,23 @@ export function ProxySection({ accountId, busy = false }: ProxySectionProps) {
                         disabled={isDisabled}
                         onClick={() => void handleRegenerateCode(target)}
                       >
-                        {isRegening ? 'Régénération...' : 'Régénérer le code'}
+                        {isRegening ? host.i18n.t('settings.proxy.regenerating') : host.i18n.t('settings.proxy.regenerate_btn')}
                       </button>
                     )}
-
-                    <button
+                    {!isHeld && (<button
                       type="button"
                       style={dangerBtnStyle}
                       disabled={isDisabled || isHeld}
-                      title={
-                        isHeld
-                          ? 'Le compte est déjà en veille'
-                          : 'Bloquer immédiatement ce compte et générer un code de déblocage'
-                      }
+                      title={host.i18n.t('settings.proxy.hold_tip')}
                       onClick={() => void handleHoldAccount(target)}
                     >
-                      {isHolding ? 'Blocage...' : isHeld ? 'Déjà en veille' : 'Mettre en veille'}
-                    </button>
+                      {isHolding
+                        ? host.i18n.t('settings.proxy.holding')
+                        : isHeld
+                        ? host.i18n.t('settings.proxy.already_held')
+                        : host.i18n.t('settings.proxy.hold_btn')}
+                    </button>)}
+                    
                   </div>
                 </div>
               );
