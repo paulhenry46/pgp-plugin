@@ -2,9 +2,13 @@ import { KeyRecord, EncryptedMessageCache } from '../storage.ts';
 import { bufferToBase64, base64ToBuffer, getCurrentAccountId } from '../util.ts';
 import host from '@plugin-host';
 
+export type AccountState = 'active' | 'held' | 'pending_password_reset';
+
 export interface AuthUser {
   id: string;
   email: string;
+  username?: string;
+  state?: AccountState;
   created_at: string;
 }
 
@@ -28,6 +32,33 @@ export interface VaultTree {
   encryptedPayload: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ProxyAccountInfo {
+  id: string;
+  username: string;
+  state: AccountState;
+  created_at: string;
+}
+
+export interface ListProxiesResponse {
+  proxy_for: ProxyAccountInfo[]; // Comptes sur lesquels l'utilisateur a procuration
+  proxies: ProxyAccountInfo[];   // Comptes qui ont procuration sur l'utilisateur
+}
+
+export type ProxyTarget =
+  | { proxyId: string; proxyUsername?: never }
+  | { proxyUsername: string; proxyId?: never };
+
+export type HoldTarget =
+  | { targetUserId: string; targetUsername?: never }
+  | { targetUsername: string; targetUserId?: never };
+
+export interface UnlockCodeResponse {
+  user_id: string;
+  username: string;
+  state: AccountState;
+  unlock_code: string;
 }
 
 // Représentation réseau du Vault (où les ArrayBuffer/Uint8Array sont en string Base64)
@@ -137,6 +168,12 @@ export class AurionAPI {
     // Auto-configuration du token après un login réussi
     this.setToken(data.token);
     return data;
+  }
+
+  public async getMe(): Promise<AuthUser> {
+    return this.request<AuthUser>('/api/auth/me', {
+      method: 'GET',
+    });
   }
 
   // ==========================================
@@ -290,6 +327,64 @@ export class AurionAPI {
     // Note: Burn After Reading - une fois récupéré, le secret n'existe plus sur le serveur.
     return this.request<BridgeSecretRetrieved>(`/api/bridge/secret/${id}`, {
       method: 'GET',
+    });
+  }
+
+  // ==========================================
+  // 4. ACCOUNT PROXIES & EMERGENCY HOLD
+  // ==========================================
+
+  public async getProxies(): Promise<ListProxiesResponse> {
+    return this.request<ListProxiesResponse>('/api/proxies', {
+      method: 'GET',
+    });
+  }
+
+  public async addProxy(target: ProxyTarget): Promise<{ message: string; proxy_id: string }> {
+    const body =
+      'proxyId' in target && target.proxyId
+        ? { proxy_id: target.proxyId }
+        : { proxy_username: target.proxyUsername };
+
+    return this.request<{ message: string; proxy_id: string }>('/api/proxies', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
+  public async removeProxy(target: ProxyTarget): Promise<{ message: string }> {
+    const body =
+      'proxyId' in target && target.proxyId
+        ? { proxy_id: target.proxyId }
+        : { proxy_username: target.proxyUsername };
+
+    return this.request<{ message: string }>('/api/proxies', {
+      method: 'DELETE',
+      body: JSON.stringify(body),
+    });
+  }
+
+  public async holdAccount(target: HoldTarget): Promise<UnlockCodeResponse> {
+    const body =
+      'targetUserId' in target && target.targetUserId
+        ? { target_user_id: target.targetUserId }
+        : { target_username: target.targetUsername };
+
+    return this.request<UnlockCodeResponse>('/api/proxies/hold', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
+  public async regenerateUnlockCode(target: HoldTarget): Promise<UnlockCodeResponse> {
+    const body =
+      'targetUserId' in target && target.targetUserId
+        ? { target_user_id: target.targetUserId }
+        : { target_username: target.targetUsername };
+
+    return this.request<UnlockCodeResponse>('/api/proxies/regenerate-code', {
+      method: 'POST',
+      body: JSON.stringify(body),
     });
   }
 }

@@ -10,6 +10,7 @@ import { ProModeToggle } from './components/settings/AccountSelector.tsx';
 import { AccountState } from './components/settings/AccountState.tsx';
 import { DangerZone } from '../aurion/components/DangerZone.tsx';
 import { openCryptpad } from '../aurion/cryptpad/utils.ts';
+import { ProxySection } from '../aurion/components/ProxySection.tsx';
 
 export function SettingsSection() {
 const {
@@ -277,6 +278,10 @@ const {
         onExportJSON={handleExportJSON}
         onImportJSON={handleImportJSON}
         accountId={selectedAccountId}
+      />
+      <ProxySection
+        accountId={selectedAccountId}
+        busy={busy}
       />
       <DangerZone
       busy={busy}
