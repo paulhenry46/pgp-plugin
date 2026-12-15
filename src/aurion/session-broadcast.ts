@@ -1,4 +1,5 @@
 import host from '@plugin-host';
+import { EncryptedMessageCache } from '../storage.ts';
 
 export const CHANNEL_NAME = 'aurion-session-bus';
 
@@ -7,11 +8,70 @@ const AURION_HOST_METHODS = ['setMasterPass', 'getMasterPass', 'clearMasterPass'
 
 let _isAurionSessionHost = false;
 let _masterPass: string | undefined = undefined;
+let _encryptedMessageCache: EncryptedMessageCache[] | undefined = undefined;
+
+// Message cache are not written anymore on disk even encrypted
+export async function saveMessageCache(cache: EncryptedMessageCache): Promise<void> {//OK à enelver pour aurion
+  if (_isAurionSessionHost) {
+    _encryptedMessageCache = _encryptedMessageCache || [];
+    const existingIndex = _encryptedMessageCache.findIndex(item => item.id === cache.id);
+    if (existingIndex !== -1) {
+      _encryptedMessageCache[existingIndex] = cache;
+    } else {
+      _encryptedMessageCache.push(cache);
+    }
+    return;
+  }
+}
+
+
+export async function getMessageCache(id: string): Promise<EncryptedMessageCache | undefined> {
+  if (_isAurionSessionHost) {
+    return _encryptedMessageCache?.find(item => item.id === id);
+  }
+}
+
+export function getAllMessageCache(): EncryptedMessageCache[] {
+  if (_isAurionSessionHost) {
+    return _encryptedMessageCache || [];
+  }else{
+    return findAurionSessionHost()?.getAllMessageCache() || [];
+  }
+}
+
+export async function getMessageCacheBatch(ids: string[]): Promise<Record<string, EncryptedMessageCache>> {
+  if (_isAurionSessionHost) {
+    const results: Record<string, EncryptedMessageCache> = {};
+    ids.forEach(id => {
+      const cacheItem = _encryptedMessageCache?.find(item => item.id === id);
+      if (cacheItem) {
+        results[id] = cacheItem;
+      }
+    });
+    return results;
+  } else {
+    return {};
+  }
+}
+
+export async function clearAllMessageCache(accountId?: string): Promise<void> {
+  if (_isAurionSessionHost) {
+    _encryptedMessageCache = undefined;
+    return;
+  } else {
+    const sessionHost = findAurionSessionHost();
+    if (sessionHost) {
+      await sessionHost.clearAllMessageCache(accountId);
+    }
+  }
+}
 
 interface AurionSessionHost {
   setMasterPass(masterPass: string): void;
   getMasterPass(): string | undefined;
   clearMasterPass(): void;
+  getAllMessageCache(): EncryptedMessageCache[];
+  clearAllMessageCache(accountId?: string): Promise<void>;
 }
 
 type SessionMessage =
@@ -52,6 +112,13 @@ export function initAurionBackgroundSessionListener(): void {
     clearMasterPass() {
       _masterPass = undefined;
     },
+    getAllMessageCache(): EncryptedMessageCache[] {
+      return _encryptedMessageCache || [];
+    },
+    async clearAllMessageCache(accountId?: string): Promise<void> {
+      _encryptedMessageCache = undefined;
+    }
+
   });
 
   Object.defineProperty(globalThis, AURION_HOST_PROP, {

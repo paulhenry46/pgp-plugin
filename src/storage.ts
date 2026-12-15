@@ -8,6 +8,8 @@
 import host from '@plugin-host';
 import { base64ToBuffer, bufferToBase64, getCurrentAccountId } from "./util.ts";
 import { initAurionAPI, syncKeysToAurion, syncPluginDataToAurion } from './aurion/utils.ts';
+import {saveMessageCache as aurionSaveMessageCache, 
+  getMessageCache as aurionGetMessageCache, getAllMessageCache as aurionGetAllMessageCache,  getMessageCacheBatch as aurionGetMessageCacheBatch, clearAllMessageCache as aurionClearAllMessageCache } from './aurion/session-broadcast.ts';
 const DB_NAME = 'aurion-plugin-store';
 const DB_VERSION = 13;
 const KEY_RECORDS_STORE = 'key-records';
@@ -343,69 +345,29 @@ export async function getDefaultPublicKeyForEncryption(onlyId:boolean = false): 
 }
 
 // ── CRUD Cache ───────────────────────────────
+// AURION EDIT : We don't use the indexedDB for cache to avoid writting data,
+// even encrypted that could reveal things if master pass is discovered
+// the following functions are just bindging to the RAM version
+
 
 export async function saveMessageCache(cache: EncryptedMessageCache): Promise<void> {
-  const db = await openDB();
-  await txPromise<IDBValidKey>(db, MESSAGE_CACHE_STORE, 'readwrite', (s) => s.put(cache));
+  return await aurionSaveMessageCache(cache);
 }
 
 export async function getMessageCache(id: string): Promise<EncryptedMessageCache | undefined> {
-  const db = await openDB();
-  return txPromise<EncryptedMessageCache | undefined>(db, MESSAGE_CACHE_STORE, 'readonly', (s) => s.get(id));
+  return await aurionGetMessageCache(id);
 }
 
 export async function getAllMessageCache(): Promise<EncryptedMessageCache[]> {
-  const db = await openDB();
-  return txPromise<EncryptedMessageCache[]>(db, MESSAGE_CACHE_STORE, 'readonly', (s) => s.getAll());
+  return await aurionGetAllMessageCache();
 }
 
 export async function getMessageCacheBatch(ids: string[]): Promise<Record<string, EncryptedMessageCache>> {
-  const db = await openDB();
-  const tx = db.transaction(MESSAGE_CACHE_STORE, 'readonly');
-  const store = tx.objectStore(MESSAGE_CACHE_STORE);
-  
-  const results: Record<string, EncryptedMessageCache> = {};
-  
-  await Promise.all(
-    ids.map(id => {
-      return new Promise<void>((resolve) => {
-        const req = store.get(id);
-        req.onsuccess = () => {
-          if (req.result) results[id] = req.result;
-          resolve();
-        };
-        req.onerror = () => resolve();
-      });
-    })
-  );
-  
-  return results;
+  return await aurionGetMessageCacheBatch(ids);
 }
 
 export async function clearAllMessageCache(accountId?: string): Promise<void> {
-  const db = await openDB();
-
-  if (accountId && accountId !== 'all') {
-    const defaultKeyId = await getDefaultKeyRecord(accountId);
-    if (defaultKeyId) {
-      await txPromise(db, MESSAGE_CACHE_STORE, 'readwrite', (s) => {
-        const index = s.index('keyRecordId');
-        const request = index.openCursor(IDBKeyRange.only(defaultKeyId));
-
-        request.onsuccess = () => {
-          const cursor = request.result;
-          if (cursor) {
-            cursor.delete();
-            cursor.continue();
-          }
-        };
-
-        return request;
-      });
-    }
-  } else {
-    await txPromise<undefined>(db, MESSAGE_CACHE_STORE, 'readwrite', (s) => s.clear());
-  }
+  return await aurionClearAllMessageCache(accountId);
 }
 // ── Dangerous Session Key Storage ───────────────────────────────────────
 

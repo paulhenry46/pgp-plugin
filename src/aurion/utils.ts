@@ -112,7 +112,7 @@ async function restoreKeys(masterPass: string): Promise<void> {
 }
 
 
-export async function syncfromAurion(api: AurionAPI): Promise<void> {
+async function syncfromAurion(api: AurionAPI): Promise<void> {
   // 1. Récupération des données du coffre-fort distant
   const vaultData = await api.getVault();
   console.log("Vault data from Aurion:", vaultData);
