@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import host from '@plugin-host';
 import {
+  AccountState,
   ListProxiesResponse,
   ProxyAccountInfo,
   UnlockCodeResponse,
@@ -46,6 +47,7 @@ function formatStateBadge(state: ProxyAccountInfo['state']): {
 
 export function ProxySection({ accountId, busy = false }: ProxySectionProps) {
   const [data, setData] = useState<ListProxiesResponse>({ proxy_for: [], proxies: [] });
+  const [accountState, setAccountState] = useState<AccountState | undefined>(undefined);
   const [loadingList, setLoadingList] = useState(false);
   const [actionBusyKey, setActionBusyKey] = useState<string | null>(null);
 
@@ -58,13 +60,23 @@ export function ProxySection({ accountId, busy = false }: ProxySectionProps) {
     copied: boolean;
   } | null>(null);
 
-  const isDisabled = busy || loadingList || actionBusyKey !== null;
+  const isPendingPasswordReset = accountState === 'pending_password_reset';
+  const isDisabled = busy || loadingList || actionBusyKey !== null || isPendingPasswordReset;
 
   const loadProxies = useCallback(async () => {
     setLoadingList(true);
     setErrorMsg(null);
     try {
-      const res = await (await initAurionAPI()).getProxies();
+      const api = await initAurionAPI();
+      const me = await api.getMe();
+      setAccountState(me.state);
+
+      if (me.state === 'pending_password_reset') {
+        setData({ proxy_for: [], proxies: [] });
+        return;
+      }
+
+      const res = await api.getProxies();
       setData({
         proxy_for: res.proxy_for || [],
         proxies: res.proxies || [],
@@ -164,7 +176,7 @@ export function ProxySection({ accountId, busy = false }: ProxySectionProps) {
     gap: '16px',
     borderTop: '1px solid var(--color-border, #e2e8f0)',
     paddingTop: '16px',
-    marginTop: '8px'
+    marginTop: '8px',
   };
 
   const subBoxStyle: React.CSSProperties = {
@@ -260,199 +272,282 @@ export function ProxySection({ accountId, busy = false }: ProxySectionProps) {
         </div>
       )}
 
-      {activeCodeBox && (
+      {isPendingPasswordReset ? (
         <div
+          role="status"
           style={{
-            padding: '12px',
-            borderRadius: '0.375rem',
-            border: '1px solid rgba(217, 119, 6, 0.45)',
-            backgroundColor: 'rgba(217, 119, 6, 0.08)',
+            width: '100%',
             display: 'flex',
-            flexDirection: 'column',
-            gap: '8px',
+            alignItems: 'center',
+            gap: '12px',
+            padding: '12px 16px',
+            borderRadius: '8px',
+            background: 'color-mix(in srgb, var(--color-destructive, #dc2626) 8%, transparent)',
+            border: '1px solid color-mix(in srgb, var(--color-destructive, #dc2626) 22%, transparent)',
+            boxSizing: 'border-box',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-            <strong style={{ fontSize: '0.875rem' }}>
-              {activeCodeBox.regenerated
-                ? host.i18n.t('settings.proxy.code_regenerated_title')
-                : host.i18n.t('settings.proxy.code_generated_title')}{' '}
-              — <code>{activeCodeBox.code.username}</code>
-            </strong>
-            <button
-              type="button"
-              className="menu-dots-btn"
-              onClick={() => setActiveCodeBox(null)}
-              aria-label={host.i18n.t('settings.proxy.close_code')}
+          <div
+            style={{
+              width: '36px',
+              height: '36px',
+              borderRadius: '9999px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+              background: 'color-mix(in srgb, var(--color-destructive, #dc2626) 20%, transparent)',
+              color: 'var(--color-destructive, #dc2626)',
+            }}
+            aria-hidden="true"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
             >
-              ✕
-            </button>
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              <line x1="12" y1="8" x2="12" y2="12" />
+              <line x1="12" y1="16" x2="12.01" y2="16" />
+            </svg>
           </div>
-          <p style={{ margin: 0, fontSize: '0.8125rem', color: 'var(--color-muted-foreground, #64748b)' }}>
-            {host.i18n.t('settings.proxy.code_hint')}
-          </p>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <code
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '2px',
+              flex: '1 1 0%',
+              minWidth: '0px',
+            }}
+          >
+            <div
               style={{
-                padding: '6px 10px',
-                borderRadius: '0.375rem',
-                border: '1px solid var(--color-border, #e2e8f0)',
-                backgroundColor: 'var(--color-background, #ffffff)',
-                fontSize: '1rem',
-                fontWeight: 600,
-                letterSpacing: '0.08em',
+                fontSize: '11px',
+                fontWeight: 700,
+                textTransform: 'uppercase',
+                letterSpacing: '0.05em',
+                color: 'var(--color-destructive, #dc2626)',
               }}
             >
-              {activeCodeBox.code.unlock_code}
-            </code>
-            <button
-              type="button"
-              className="composer-btn"
-              style={{ height: '2rem', padding: '0 0.75rem', fontSize: '0.8125rem' }}
-              onClick={() => void handleCopyCode(activeCodeBox.code.unlock_code)}
+              {host.i18n.t('settings.proxy.state_pending_reset')}
+            </div>
+            <div
+              style={{
+                fontSize: '13px',
+                fontWeight: 500,
+                color: 'var(--color-foreground)',
+                opacity: 0.95,
+              }}
             >
-              {activeCodeBox.copied ? host.i18n.t('settings.proxy.copied') : host.i18n.t('settings.proxy.copy')}
-            </button>
+              {host.i18n.t('settings.proxy.state_pending_reset_description')}
+            </div>
           </div>
         </div>
-      )}
+      ) : (
+        <>
+          {activeCodeBox && (
+            <div
+              style={{
+                padding: '12px',
+                borderRadius: '0.375rem',
+                border: '1px solid rgba(217, 119, 6, 0.45)',
+                backgroundColor: 'rgba(217, 119, 6, 0.08)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                <strong style={{ fontSize: '0.875rem' }}>
+                  {activeCodeBox.regenerated
+                    ? host.i18n.t('settings.proxy.code_regenerated_title')
+                    : host.i18n.t('settings.proxy.code_generated_title')}{' '}
+                  — <code>{activeCodeBox.code.username}</code>
+                </strong>
+                <button
+                  type="button"
+                  className="menu-dots-btn"
+                  onClick={() => setActiveCodeBox(null)}
+                  aria-label={host.i18n.t('settings.proxy.close_code')}
+                >
+                  ✕
+                </button>
+              </div>
+              <p style={{ margin: 0, fontSize: '0.8125rem', color: 'var(--color-muted-foreground, #64748b)' }}>
+                {host.i18n.t('settings.proxy.code_hint')}
+              </p>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <code
+                  style={{
+                    padding: '6px 10px',
+                    borderRadius: '0.375rem',
+                    border: '1px solid var(--color-border, #e2e8f0)',
+                    backgroundColor: 'var(--color-background, #ffffff)',
+                    fontSize: '1rem',
+                    fontWeight: 600,
+                    letterSpacing: '0.08em',
+                  }}
+                >
+                  {activeCodeBox.code.unlock_code}
+                </code>
+                <button
+                  type="button"
+                  className="composer-btn"
+                  style={{ height: '2rem', padding: '0 0.75rem', fontSize: '0.8125rem' }}
+                  onClick={() => void handleCopyCode(activeCodeBox.code.unlock_code)}
+                >
+                  {activeCodeBox.copied ? host.i18n.t('settings.proxy.copied') : host.i18n.t('settings.proxy.copy')}
+                </button>
+              </div>
+            </div>
+          )}
 
-      {/* 1. Personnes ayant procuration sur mon compte */}
-      <div style={subBoxStyle}>
-        <div style={{ fontSize: '0.875rem', fontWeight: 600 }}>
-          {host.i18n.t('settings.proxy.my_proxies_title')}
-        </div>
+          {/* 1. Personnes ayant procuration sur mon compte */}
+          <div style={subBoxStyle}>
+            <div style={{ fontSize: '0.875rem', fontWeight: 600 }}>
+              {host.i18n.t('settings.proxy.my_proxies_title')}
+            </div>
 
-        <form style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          <input
-            type="text"
-            value={newProxyUsername}
-            onChange={(e) => setNewProxyUsername(e.target.value)}
-            placeholder={host.i18n.t('settings.proxy.add_placeholder')}
-            disabled={isDisabled}
-            style={inputStyle}
-            aria-label={host.i18n.t('settings.proxy.add_placeholder')}
-          />
-          <button
-            className="composer-btn"
-            disabled={isDisabled || !newProxyUsername.trim()}
-            type="button"
-            onClick={(e) => void handleAddProxy(e)}
-          >
-            {actionBusyKey === 'add-proxy' ? host.i18n.t('settings.proxy.adding') : host.i18n.t('settings.proxy.add_btn')}
-          </button>
-        </form>
+            <form style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }} onSubmit={(e) => void handleAddProxy(e)}>
+              <input
+                type="text"
+                value={newProxyUsername}
+                onChange={(e) => setNewProxyUsername(e.target.value)}
+                placeholder={host.i18n.t('settings.proxy.add_placeholder')}
+                disabled={isDisabled}
+                style={inputStyle}
+                aria-label={host.i18n.t('settings.proxy.add_placeholder')}
+              />
+              <button
+                className="composer-btn"
+                disabled={isDisabled || !newProxyUsername.trim()}
+                type="button"
+                onClick={(e) => void handleAddProxy(e)}
+              >
+                {actionBusyKey === 'add-proxy'
+                  ? host.i18n.t('settings.proxy.adding')
+                  : host.i18n.t('settings.proxy.add_btn')}
+              </button>
+            </form>
 
-        {data.proxies.length === 0 ? (
-          <p style={{ margin: 0, fontSize: '0.8125rem', color: 'var(--color-muted-foreground, #64748b)' }}>
-            {host.i18n.t('settings.proxy.no_proxies')}
-          </p>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {data.proxies.map((proxy) => {
-              const badge = formatStateBadge(proxy.state);
-              const isRemoving = actionBusyKey === `remove-${proxy.id}`;
-              return (
-                <div key={proxy.id} style={rowStyle}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    <span style={{ fontWeight: 500, fontSize: '0.875rem' }}>{proxy.username}</span>
-                    <span
-                      style={{
-                        fontSize: '0.75rem',
-                        padding: '2px 8px',
-                        borderRadius: '9999px',
-                        backgroundColor: badge.bg,
-                        color: badge.color,
-                        border: `1px solid ${badge.border}`,
-                      }}
-                    >
-                      {badge.label}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    style={dangerBtnStyle}
-                    disabled={isDisabled}
-                    onClick={() => void handleRemoveProxy(proxy)}
-                  >
-                    {isRemoving ? host.i18n.t('settings.proxy.removing') : host.i18n.t('settings.proxy.remove_btn')}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* 2. Comptes sur lesquels j'ai procuration */}
-      <div style={subBoxStyle}>
-        <div style={{ fontSize: '0.875rem', fontWeight: 600 }}>
-          {host.i18n.t('settings.proxy.proxy_for_title')}
-        </div>
-
-        {data.proxy_for.length === 0 ? (
-          <p style={{ margin: 0, fontSize: '0.8125rem', color: 'var(--color-muted-foreground, #64748b)' }}>
-            {host.i18n.t('settings.proxy.no_proxy_for')}
-          </p>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {data.proxy_for.map((target) => {
-              const badge = formatStateBadge(target.state);
-              const isHolding = actionBusyKey === `hold-${target.id}`;
-              const isRegening = actionBusyKey === `regen-${target.id}`;
-              const isHeld = target.state === 'held';
-
-              return (
-                <div key={target.id} style={rowStyle}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    <span style={{ fontWeight: 500, fontSize: '0.875rem' }}>{target.username}</span>
-                    <span
-                      style={{
-                        fontSize: '0.75rem',
-                        padding: '2px 8px',
-                        borderRadius: '9999px',
-                        backgroundColor: badge.bg,
-                        color: badge.color,
-                        border: `1px solid ${badge.border}`,
-                      }}
-                    >
-                      {badge.label}
-                    </span>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    {isHeld && (
+            {data.proxies.length === 0 ? (
+              <p style={{ margin: 0, fontSize: '0.8125rem', color: 'var(--color-muted-foreground, #64748b)' }}>
+                {host.i18n.t('settings.proxy.no_proxies')}
+              </p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {data.proxies.map((proxy) => {
+                  const badge = formatStateBadge(proxy.state);
+                  const isRemoving = actionBusyKey === `remove-${proxy.id}`;
+                  return (
+                    <div key={proxy.id} style={rowStyle}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        <span style={{ fontWeight: 500, fontSize: '0.875rem' }}>{proxy.username}</span>
+                        <span
+                          style={{
+                            fontSize: '0.75rem',
+                            padding: '2px 8px',
+                            borderRadius: '9999px',
+                            backgroundColor: badge.bg,
+                            color: badge.color,
+                            border: `1px solid ${badge.border}`,
+                          }}
+                        >
+                          {badge.label}
+                        </span>
+                      </div>
                       <button
                         type="button"
-                        className="composer-btn"
-                        style={{ height: '2rem', padding: '0 0.75rem', fontSize: '0.8125rem' }}
+                        style={dangerBtnStyle}
                         disabled={isDisabled}
-                        onClick={() => void handleRegenerateCode(target)}
+                        onClick={() => void handleRemoveProxy(proxy)}
                       >
-                        {isRegening ? host.i18n.t('settings.proxy.regenerating') : host.i18n.t('settings.proxy.regenerate_btn')}
+                        {isRemoving ? host.i18n.t('settings.proxy.removing') : host.i18n.t('settings.proxy.remove_btn')}
                       </button>
-                    )}
-                    {!isHeld && (<button
-                      type="button"
-                      style={dangerBtnStyle}
-                      disabled={isDisabled || isHeld}
-                      title={host.i18n.t('settings.proxy.hold_tip')}
-                      onClick={() => void handleHoldAccount(target)}
-                    >
-                      {isHolding
-                        ? host.i18n.t('settings.proxy.holding')
-                        : isHeld
-                        ? host.i18n.t('settings.proxy.already_held')
-                        : host.i18n.t('settings.proxy.hold_btn')}
-                    </button>)}
-                    
-                  </div>
-                </div>
-              );
-            })}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
-        )}
-      </div>
+
+          {/* 2. Comptes sur lesquels j'ai procuration */}
+          <div style={subBoxStyle}>
+            <div style={{ fontSize: '0.875rem', fontWeight: 600 }}>
+              {host.i18n.t('settings.proxy.proxy_for_title')}
+            </div>
+
+            {data.proxy_for.length === 0 ? (
+              <p style={{ margin: 0, fontSize: '0.8125rem', color: 'var(--color-muted-foreground, #64748b)' }}>
+                {host.i18n.t('settings.proxy.no_proxy_for')}
+              </p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {data.proxy_for.map((target) => {
+                  const badge = formatStateBadge(target.state);
+                  const isHolding = actionBusyKey === `hold-${target.id}`;
+                  const isRegening = actionBusyKey === `regen-${target.id}`;
+                  const isHeld = target.state === 'held';
+
+                  return (
+                    <div key={target.id} style={rowStyle}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        <span style={{ fontWeight: 500, fontSize: '0.875rem' }}>{target.username}</span>
+                        <span
+                          style={{
+                            fontSize: '0.75rem',
+                            padding: '2px 8px',
+                            borderRadius: '9999px',
+                            backgroundColor: badge.bg,
+                            color: badge.color,
+                            border: `1px solid ${badge.border}`,
+                          }}
+                        >
+                          {badge.label}
+                        </span>
+                      </div>
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        {isHeld && (
+                          <button
+                            type="button"
+                            className="composer-btn"
+                            style={{ height: '2rem', padding: '0 0.75rem', fontSize: '0.8125rem' }}
+                            disabled={isDisabled}
+                            onClick={() => void handleRegenerateCode(target)}
+                          >
+                            {isRegening
+                              ? host.i18n.t('settings.proxy.regenerating')
+                              : host.i18n.t('settings.proxy.regenerate_btn')}
+                          </button>
+                        )}
+                        {!isHeld && (
+                          <button
+                            type="button"
+                            style={dangerBtnStyle}
+                            disabled={isDisabled || isHeld}
+                            title={host.i18n.t('settings.proxy.hold_tip')}
+                            onClick={() => void handleHoldAccount(target)}
+                          >
+                            {isHolding
+                              ? host.i18n.t('settings.proxy.holding')
+                              : host.i18n.t('settings.proxy.hold_btn')}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </>
+      )}
     </section>
   );
 }

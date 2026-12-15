@@ -466,7 +466,8 @@
       "settings.proxy.err_remove": "Error removing proxy.",
       "settings.proxy.err_hold": "Error placing account on hold.",
       "settings.proxy.err_regenerate": "Error regenerating unlock code.",
-      "settings.proxy.err_copy": "Automatic copy failed, select the code manually."
+      "settings.proxy.err_copy": "Automatic copy failed, select the code manually.",
+      "settings.proxy.state_pending_reset_description": "This account is currently pending a password reset. To unlock it and be able to log in, you must change the password."
     }
   }
 }
