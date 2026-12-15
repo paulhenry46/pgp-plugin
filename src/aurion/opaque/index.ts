@@ -3,6 +3,7 @@
 import * as opaque from "@serenity-kit/opaque";
 import { config } from "../../shared.ts";
 import host from '@plugin-host';
+import { initAurionAPI } from "../utils.ts";
 
 /*
 * Change password with SSO API
@@ -75,7 +76,8 @@ export async function changePasswordAurionProcess(username :string, oldPassword 
         username,
         opaqueSessionId,
         opaqueKe3,
-        newRecord
+        newRecord,
+        coreAPIToken: (await initAurionAPI()).token,
       }),
     });
 

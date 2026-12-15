@@ -79,7 +79,7 @@ const base64ToUint8Array = (base64: string): Uint8Array => {
 
 export class AurionAPI {
   private baseUrl: string;
-  private token: string | null = null;
+  public token: string | null = null;
 
   constructor(baseUrl: string) {
     this.baseUrl = baseUrl;
