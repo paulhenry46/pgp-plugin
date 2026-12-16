@@ -127,8 +127,8 @@ export async function activate(api :any) {
   }
   api.log.info('OpenPGP plugin activated with memory-only session management.');
   if(await config('AutoGenerate') === true && !(await getDefaultKeyRecord())){
-    await generateKeyOnActivate();
-  }
+   void generateKeyOnActivate();
+  } else
   if(await config('forceEncryption') === true && !(await getDefaultKeyRecord())){
     api.ui.confirm({
       title: api.i18n.t('prompt.no_default_key.title'),
