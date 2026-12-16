@@ -37,7 +37,7 @@ export interface VaultTree {
 export interface ProxyAccountInfo {
   id: string;
   username: string;
-  state: AccountState;
+  state?: AccountState;
   created_at: string;
 }
 

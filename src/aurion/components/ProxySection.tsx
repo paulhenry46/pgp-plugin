@@ -92,9 +92,19 @@ export function ProxySection({ accountId, busy = false }: ProxySectionProps) {
     void loadProxies();
   }, [loadProxies, accountId]);
 
-  async function handleAddProxy(e: React.FormEvent) {
-    e.preventDefault();
-    const clean = newProxyUsername.trim();
+  async function handleAddProxy() {
+        const result = await host.ui.prompt({
+          title: host.i18n.t('settings.proxy.add_tip'),
+          fields: [{ 
+            name: 'username', 
+            label: host.i18n.t('settings.proxy.add_placeholder'), 
+            type: 'text', 
+            required: true 
+          }]
+        });
+    if (!result) return;
+
+    const clean = result.username.trim();
     if (!clean || isDisabled) return;
 
     setActionBusyKey('add-proxy');
@@ -180,10 +190,13 @@ export function ProxySection({ accountId, busy = false }: ProxySectionProps) {
   };
 
   const subBoxStyle: React.CSSProperties = {
-    border: '1px solid var(--color-border, #e2e8f0)',
-    borderRadius: '0.375rem',
-    backgroundColor: 'var(--color-muted, #f8fafc)',
-    padding: '12px',
+    borderTop: '1px solid var(--color-border, #e2e8f0)',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '10px',
+  };
+
+  const subBoxStyleLight: React.CSSProperties = {
     display: 'flex',
     flexDirection: 'column',
     gap: '10px',
@@ -210,6 +223,7 @@ export function ProxySection({ accountId, busy = false }: ProxySectionProps) {
     backgroundColor: 'var(--color-background, #ffffff)',
     color: 'var(--color-foreground, #0f172a)',
     fontSize: '0.875rem',
+    outline: 'none',
   };
 
   const dangerBtnStyle: React.CSSProperties = {
@@ -408,32 +422,34 @@ export function ProxySection({ accountId, busy = false }: ProxySectionProps) {
           )}
 
           {/* 1. Personnes ayant procuration sur mon compte */}
-          <div style={subBoxStyle}>
-            <div style={{ fontSize: '0.875rem', fontWeight: 600 }}>
-              {host.i18n.t('settings.proxy.my_proxies_title')}
-            </div>
+          <div style={subBoxStyleLight}>
 
-            <form style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }} onSubmit={(e) => void handleAddProxy(e)}>
-              <input
-                type="text"
-                value={newProxyUsername}
-                onChange={(e) => setNewProxyUsername(e.target.value)}
-                placeholder={host.i18n.t('settings.proxy.add_placeholder')}
-                disabled={isDisabled}
-                style={inputStyle}
-                aria-label={host.i18n.t('settings.proxy.add_placeholder')}
-              />
-              <button
-                className="composer-btn"
-                disabled={isDisabled || !newProxyUsername.trim()}
-                type="button"
-                onClick={(e) => void handleAddProxy(e)}
-              >
-                {actionBusyKey === 'add-proxy'
-                  ? host.i18n.t('settings.proxy.adding')
-                  : host.i18n.t('settings.proxy.add_btn')}
-              </button>
-            </form>
+             <button
+                      type="button"
+                      className="composer-btn"
+                      style={{ width: '100%' }}
+                      disabled={busy}
+                      onClick={() => handleAddProxy()}
+                    >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="1rem"
+                        height="1rem"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        style={{ marginRight: '0.5rem' }}
+                        aria-hidden="true"
+                      >
+                        <path d="M5 12h14" />
+                        <path d="M12 5v14" />
+                      </svg>
+                      {host.i18n.t('settings.proxy.add_tip')}
+                    </button>
+
 
             {data.proxies.length === 0 ? (
               <p style={{ margin: 0, fontSize: '0.8125rem', color: 'var(--color-muted-foreground, #64748b)' }}>
@@ -452,7 +468,7 @@ export function ProxySection({ accountId, busy = false }: ProxySectionProps) {
                           style={{
                             fontSize: '0.75rem',
                             padding: '2px 8px',
-                            borderRadius: '9999px',
+                            borderRadius: '0.375rem',
                             backgroundColor: badge.bg,
                             color: badge.color,
                             border: `1px solid ${badge.border}`,
@@ -478,7 +494,7 @@ export function ProxySection({ accountId, busy = false }: ProxySectionProps) {
 
           {/* 2. Comptes sur lesquels j'ai procuration */}
           <div style={subBoxStyle}>
-            <div style={{ fontSize: '0.875rem', fontWeight: 600 }}>
+            <div style={{ fontSize: '0.875rem', fontWeight: 600, marginTop: '12px' }}>
               {host.i18n.t('settings.proxy.proxy_for_title')}
             </div>
 
@@ -502,7 +518,7 @@ export function ProxySection({ accountId, busy = false }: ProxySectionProps) {
                           style={{
                             fontSize: '0.75rem',
                             padding: '2px 8px',
-                            borderRadius: '9999px',
+                            borderRadius: '0.375rem',
                             backgroundColor: badge.bg,
                             color: badge.color,
                             border: `1px solid ${badge.border}`,
