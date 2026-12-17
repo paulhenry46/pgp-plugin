@@ -464,18 +464,6 @@ export function ProxySection({ accountId, busy = false }: ProxySectionProps) {
                     <div key={proxy.id} style={rowStyle}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                         <span style={{ fontWeight: 500, fontSize: '0.875rem' }}>{proxy.username}</span>
-                        <span
-                          style={{
-                            fontSize: '0.75rem',
-                            padding: '2px 8px',
-                            borderRadius: '0.375rem',
-                            backgroundColor: badge.bg,
-                            color: badge.color,
-                            border: `1px solid ${badge.border}`,
-                          }}
-                        >
-                          {badge.label}
-                        </span>
                       </div>
                       <button
                         type="button"
