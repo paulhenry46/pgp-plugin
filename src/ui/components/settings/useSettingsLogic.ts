@@ -935,9 +935,9 @@ export function useSettingsLogic() {
       host.toast.success("Your passphrase has been successfully changed!");
 
       await host.ui.confirm({
-        title: host.i18n.t('settings.popup_title'),
-        message: host.i18n.t('settings.popup_message'),
-        confirmLabel: host.i18n.t('settings.action.ok'),
+        title: host.i18n.t('settings.cryptpad.popup_title'),
+        message: host.i18n.t('settings.cryptpad.popup_message'),
+        confirmLabel: host.i18n.t('settings.cryptpad.ok'),
       });
 
       host.ui.openExternalUrl(cryptpadDomain + '/login?from=aurion');

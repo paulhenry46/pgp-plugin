@@ -185,8 +185,9 @@
   },
   "locales": {
     "en": {
-      "settings.popup_title": "Popup",
-      "settings.popup_message": "To continue, please make sure to allow the popup to open. This is required, if you do not allow this popup, you will lose data of Cryptpad.",
+      "settings.cryptpad.popup_title": "Warning: Allow popup to open",
+      "settings.cryptpad.popup_message": "To continue, please make sure to allow the popup to open. This is required, if you do not allow this popup, you will lose data of Cryptpad.",
+      "settings.cryptpad.ok": "OK",
       "banner.signed_valid": "Signature valid",
       "banner.signed_invalid": "Signature invalid",
       "banner.encrypted": "Encrypted message",
