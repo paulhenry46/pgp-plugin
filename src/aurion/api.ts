@@ -61,6 +61,66 @@ export interface UnlockCodeResponse {
   unlock_code: string;
 }
 
+// ==========================================
+// RECOVERY VAULT MODELS
+// ==========================================
+
+export type RecoveryKeyType = 'words' | 'pass' | 'user';
+
+export interface KDFParams {
+  m: number; // uint32 - Memory cost in KiB
+  t: number; // uint32 - Time cost / iterations
+  p: number; // uint8  - Parallelism degree
+}
+
+export interface EncryptedMasterKey {
+  version: number;
+  alg: string;
+  iv: string;
+  ciphertext: string;
+  aad?: string;
+}
+
+export interface RecoveryKeyEntry {
+  id?: string;
+  type: RecoveryKeyType;
+  alg: string;
+  kdf?: string;
+  kdf_params?: KDFParams;
+  salt?: string;
+  iv?: string;
+  user_mail?: string;
+  key_fingerprint?: string;
+  ciphertext: string;
+  hash?: string;
+}
+
+export interface AddRecoveryKeysRequest {
+  format: string;
+  keys: RecoveryKeyEntry[];
+}
+
+export interface AddRecoveryKeysResponse {
+  status: string;
+  recovery_keys: RecoveryKeyEntry[];
+}
+
+export interface ListRecoveryKeysResponse {
+  recovery_keys: RecoveryKeyEntry[];
+  updated_at?: string;
+}
+
+export interface UpsertMasterKeyRequest {
+  format: string;
+  version: number;
+  encrypted_master_key: EncryptedMasterKey;
+}
+
+export interface UpsertMasterKeyResponse {
+  status: string;
+  version: number;
+}
+
 // Représentation réseau du Vault (où les ArrayBuffer/Uint8Array sont en string Base64)
 export interface NetworkVaultPayload {
   format: string;
@@ -385,6 +445,52 @@ export class AurionAPI {
     return this.request<UnlockCodeResponse>('/api/proxies/regenerate-code', {
       method: 'POST',
       body: JSON.stringify(body),
+    });
+  }
+
+  // ==========================================
+  // 5. RECOVERY VAULT (USER ENDPOINTS)
+  // ==========================================
+
+  public async addOrReplaceRecoveryKeys(
+    keys: RecoveryKeyEntry[],
+    format: string = 'aurionmail-recovery-data',
+  ): Promise<AddRecoveryKeysResponse> {
+    if (!Array.isArray(keys) || keys.length === 0) {
+      throw new Error('Recovery keys array must not be empty');
+    }
+
+    const payload: AddRecoveryKeysRequest = {
+      format,
+      keys,
+    };
+
+    return this.request<AddRecoveryKeysResponse>('/api/recovery-vault/keys', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  public async getRecoveryKeys(): Promise<ListRecoveryKeysResponse> {
+    return this.request<ListRecoveryKeysResponse>('/api/recovery-vault/keys', {
+      method: 'GET',
+    });
+  }
+
+  public async upsertRecoveryMasterKey(
+    encryptedMasterKey: EncryptedMasterKey,
+    version: number = 1,
+    format: string = 'aurionmail-recovery-data',
+  ): Promise<UpsertMasterKeyResponse> {
+    const payload: UpsertMasterKeyRequest = {
+      format,
+      version,
+      encrypted_master_key: encryptedMasterKey,
+    };
+
+    return this.request<UpsertMasterKeyResponse>('/api/recovery-vault/master-key', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
     });
   }
 }
