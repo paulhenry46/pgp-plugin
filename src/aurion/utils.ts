@@ -202,7 +202,6 @@ export async function generateKeyOnActivate() {
           type: 'ecc',
           curve: 'ed25519Legacy',
           userIDs: [{ name: data.name, email: data.email }],
-          passphrase: data.pass,
           subkeys: [
             {
               type: 'ecc',
@@ -216,7 +215,6 @@ export async function generateKeyOnActivate() {
         ({ privateKey } = await openpgp.generateKey({
           type: 'curve25519',
           userIDs: [{ name: data.name, email: data.email }],
-          passphrase: data.pass,
           subkeys: [{ type: 'curve25519', sign: false }],
           format: 'armored'
         }));
@@ -225,13 +223,12 @@ export async function generateKeyOnActivate() {
           type: 'rsa',
           rsaBits: 4096,
           userIDs: [{ name: data.name, email: data.email }],
-          passphrase: data.pass,
           format: 'armored'
         }));
       }
       //if there is not default key, set this one as default
       // Check for an existing default key
-      let keyRecord = (await importOpenPgpPrivateKey(String(privateKey), data.pass, data.pass)).keyRecord;
+      let keyRecord = (await importOpenPgpPrivateKey(String(privateKey), data.pass, data.pass, true)).keyRecord;
 
         await handleSetServerSideEncryption(keyRecord);
 

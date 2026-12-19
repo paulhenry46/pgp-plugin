@@ -494,5 +494,3 @@ export class AurionAPI {
     });
   }
 }
-
-export const aurionApi = new AurionAPI('https://api.aurion.dev');

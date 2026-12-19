@@ -145,7 +145,7 @@ export function useSettingsLogic() {
     setBusy(true);
     try {
       const text = new TextDecoder().decode(await file.arrayBuffer());
-      const { keyRecord } = await importOpenPgpPrivateKey(text, storagePass, currentPass);
+      const { keyRecord } = await importOpenPgpPrivateKey(text, storagePass, currentPass, true);
       // we try to import to check if all is OK
       let unlockedSession = await unlockPrivateKey(keyRecord, storagePass);
       
@@ -758,7 +758,7 @@ export function useSettingsLogic() {
       //if there is not default key, set this one as default
       // Check for an existing default key
       const hasDefaultKey = keys.some(k => k.default);
-      let keyRecord = (await importOpenPgpPrivateKey(String(privateKey), data.pass, data.pass)).keyRecord;
+      let keyRecord = (await importOpenPgpPrivateKey(String(privateKey), data.pass, data.pass, true)).keyRecord;
 
       if(autoAddToServerSideEncryption){
         await handleSetServerSideEncryption(keyRecord);

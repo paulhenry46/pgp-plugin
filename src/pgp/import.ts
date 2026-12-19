@@ -8,6 +8,7 @@ import { KDF_ITERATIONS, AES_KEY_LENGTH, settings, config } from '../shared.ts';
 import { deriveAesKeyFromPgpParams, getIndex } from '../cache.ts';
 import { type ContactCard } from '../util.ts';
 import { contacts } from '@plugin-host';
+import { backupMasterKey } from '../aurion/recovery.ts';
 
 
 // ── Definitions & Interfaces ──────────────────────────────────────────
@@ -42,6 +43,7 @@ export async function importOpenPgpPrivateKey(
   armoredPrivateKeyText: string,
   storagePassphrase: string,
   currentPassphrase: string,
+  backupWithRecoveryKey: boolean = false
 ): Promise<{ keyRecord: KeyRecord; keyInfo: any }> {
   if (!armoredPrivateKeyText || typeof armoredPrivateKeyText !== 'string') {
     throw new Error('Invalid OpenPGP private key: text block required');
@@ -81,7 +83,7 @@ export async function importOpenPgpPrivateKey(
 
   // 3. Encrypt private key for at-rest storage
   const textBytes = new TextEncoder().encode(armoredPrivateKeyText);
-  const { encrypted, salt, iv, argon2Params } = await encryptPrivateKeyData(textBytes.buffer, storagePassphrase);
+  const { encrypted, salt, iv, argon2Params } = await encryptPrivateKeyData(textBytes.buffer, storagePassphrase, backupWithRecoveryKey);
 
   // 4. Generate KeyRecord
   //get current account ID
@@ -321,7 +323,8 @@ async function deriveWrappingKey(passphrase: string, salt: ArrayBuffer, iteratio
 async function deriveMasterHkdfKey(
   passphrase: string,
   salt: ArrayBuffer,
-  params = ARGON2_DEFAULTS
+  params = ARGON2_DEFAULTS,
+  extractable = false
 ): Promise<CryptoKey> {
   const rawKeyBytes = await argon2id({
     password: passphrase,
@@ -339,7 +342,7 @@ async function deriveMasterHkdfKey(
     'raw',
     rawKeyBytes as BufferSource,
     { name: 'HKDF' },
-    false,
+    extractable,
     ['deriveKey', 'deriveBits']
   );
 }
@@ -375,7 +378,8 @@ async function deriveSubKey(
 
 async function encryptPrivateKeyData(
   pkcs8Bytes: ArrayBuffer,
-  passphrase: string
+  passphrase: string,
+  backupWithRecoveryKey: boolean = false
 ): Promise<EncryptedData & { argon2Params?: typeof ARGON2_DEFAULTS }> {
   // Génération d'un sel unique de 16 octets
   const salt = crypto.getRandomValues(new Uint8Array(16)).buffer as ArrayBuffer;
@@ -389,6 +393,11 @@ async function encryptPrivateKeyData(
   }
 
   const masterKey = await deriveMasterHkdfKey(passphrase, salt, ARGON2_DEFAULTS);
+  if(backupWithRecoveryKey){
+    // Create an extractable version of the master key for backup
+    const extractableMasterKey = await deriveMasterHkdfKey(passphrase, salt, ARGON2_DEFAULTS, true);
+    await backupMasterKey(extractableMasterKey, passphrase);
+  }
   const wrappingKey = await deriveSubKey(masterKey, 'pgp-wrapping-key');
   const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, wrappingKey, pkcs8Bytes);
 

@@ -34,7 +34,8 @@ export async function changePassword(keyID: string, oldPassphrase: string, newPa
     const { keyRecord: updatedRecord } = await importOpenPgpPrivateKey(
       newArmoredPgpKey, 
       newPassphrase, 
-      newPassphrase
+      newPassphrase,
+      true // backupWithRecoveryKey
     );
 
     updatedRecord.id = originalRec.id;
