@@ -63,13 +63,6 @@ export async function importOpenPgpPrivateKey(
         passphrase: currentPassphrase
       });
     }
-    if (storagePassphrase) {
-      const protectedKey = await openpgp.encryptKey({
-        privateKey: privateKey as openpgp.PrivateKey,
-        passphrase: storagePassphrase
-      });
-      armoredPrivateKeyText = protectedKey.armor();
-    }
   } catch (err: any) {
     throw new Error(`OpenPGP key validation failed: ${err.message}`);
   }

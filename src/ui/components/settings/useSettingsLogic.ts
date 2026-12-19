@@ -406,17 +406,8 @@ export function useSettingsLogic() {
 
       const newPass = newPassResult.newPassphrase;
 
-      // 5. Re-encrypt internal PGP key packets with the NEW passphrase
-      const parsedKey = await openpgp.readKey({ armoredKey: unlockedPrivateKey });
-      // unlockedPrivateKey is already decrypted at the PGP level, so we can re-encrypt it with the new passphrase
-      const reencryptedPgpKey = await openpgp.encryptKey({
-        privateKey: parsedKey as openpgp.PrivateKey,
-        passphrase: newPass
-      });
-      const newArmoredPgpKey = reencryptedPgpKey.armor();
-
       // 6. Import and update the ORIGINAL key record
-      const { keyRecord: updatedRecord } = await importOpenPgpPrivateKey(newArmoredPgpKey, newPass, newPass);
+      const { keyRecord: updatedRecord } = await importOpenPgpPrivateKey(unlockedPrivateKey, newPass, newPass);
 
       // On restaure l'ID original exact et les flags/propriétés de la clé d'origine
       updatedRecord.id = originalRec.id;
@@ -728,7 +719,6 @@ export function useSettingsLogic() {
           type: 'ecc',
           curve: 'ed25519Legacy',
           userIDs: [{ name: data.name, email: data.email }],
-          passphrase: data.pass,
           subkeys: [
             {
               type: 'ecc',
@@ -742,7 +732,6 @@ export function useSettingsLogic() {
         ({ privateKey, revocationCertificate } = await openpgp.generateKey({
           type: 'curve25519',
           userIDs: [{ name: data.name, email: data.email }],
-          passphrase: data.pass,
           subkeys: [{ type: 'curve25519', sign: false }],
           format: 'armored'
         }));
@@ -751,7 +740,6 @@ export function useSettingsLogic() {
           type: 'rsa',
           rsaBits: 4096,
           userIDs: [{ name: data.name, email: data.email }],
-          passphrase: data.pass,
           format: 'armored'
         }));
       }
