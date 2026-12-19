@@ -396,17 +396,8 @@ export function useSettingsLogic() {
 
       const newPass = newPassResult.newPassphrase;
 
-      // 5. Re-encrypt internal PGP key packets with the NEW passphrase
-      const parsedKey = await openpgp.readKey({ armoredKey: unlockedPrivateKey });
-      // unlockedPrivateKey is already decrypted at the PGP level, so we can re-encrypt it with the new passphrase
-      const reencryptedPgpKey = await openpgp.encryptKey({
-        privateKey: parsedKey as openpgp.PrivateKey,
-        passphrase: newPass
-      });
-      const newArmoredPgpKey = reencryptedPgpKey.armor();
-
       // 6. Import and update the ORIGINAL key record
-      const { keyRecord: updatedRecord } = await importOpenPgpPrivateKey(newArmoredPgpKey, newPass, newPass);
+      const { keyRecord: updatedRecord } = await importOpenPgpPrivateKey(unlockedPrivateKey, newPass, newPass);
 
       // On restaure l'ID original exact et les flags/propriétés de la clé d'origine
       updatedRecord.id = originalRec.id;

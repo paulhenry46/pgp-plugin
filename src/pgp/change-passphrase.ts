@@ -25,12 +25,7 @@ export async function changePassword(keyID: string, oldPassphrase: string, newPa
 
   const oldUnlocked = await unlockPrivateKey(originalRec, oldPassphrase);
   const { unlockedPrivateKey } = oldUnlocked;
-  const parsedKey = await openpgp.readKey({ armoredKey: unlockedPrivateKey });
-  const reencryptedPgpKey = await openpgp.encryptKey({
-    privateKey: parsedKey as openpgp.PrivateKey,
-    passphrase: newPassphrase
-  });
-  const newArmoredPgpKey = reencryptedPgpKey.armor();
+  const newArmoredPgpKey = unlockedPrivateKey;
   const { keyRecord: updatedRecord } = await importOpenPgpPrivateKey(
     newArmoredPgpKey,
     newPassphrase,
