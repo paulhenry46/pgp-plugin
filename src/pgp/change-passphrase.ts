@@ -23,40 +23,41 @@ export async function changePassword(keyID: string, oldPassphrase: string, newPa
     throw new Error(host.i18n.t('settings.error.key_not_found'));
   }
 
-  const oldUnlocked = await unlockPrivateKey(originalRec, oldPassphrase);
-  const { unlockedPrivateKey } = oldUnlocked;
-  const newArmoredPgpKey = unlockedPrivateKey;
-  const { keyRecord: updatedRecord } = await importOpenPgpPrivateKey(
-    newArmoredPgpKey,
-    newPassphrase,
-    newPassphrase
-  );
+    const oldUnlocked = await unlockPrivateKey(originalRec, oldPassphrase);
+    const { unlockedPrivateKey } = oldUnlocked;
+    const newArmoredPgpKey = unlockedPrivateKey;
+    const { keyRecord: updatedRecord } = await importOpenPgpPrivateKey(
+      newArmoredPgpKey, 
+      newPassphrase, 
+      newPassphrase,
+      true // backupWithRecoveryKey
+    );
 
-  updatedRecord.id = originalRec.id;
-  updatedRecord.recoverable = originalRec.recoverable;
-  if (originalRec.default) {
-    updatedRecord.default = true;
-  }
+    updatedRecord.id = originalRec.id;
+    updatedRecord.recoverable = originalRec.recoverable;
+    if (originalRec.default) {
+      updatedRecord.default = true;
+    }
 
-  await saveKeyRecord(updatedRecord);
-  const unlockedSession = await unlockPrivateKey(updatedRecord, newPassphrase, false, true);
-  if (updatedRecord.default && unlockedSession.aesKey && oldUnlocked.aesKey) {
-    const currentCache = await getIndexWithoutBroadcast(oldUnlocked.aesKey, updatedRecord)
-    await changePassphraseForCache(currentCache, unlockedSession.aesKey, updatedRecord.id);
-    await getIndex(unlockedSession.aesKey, updatedRecord);
-  }
-  if (updatedRecord.default && oldUnlocked.hmacKey && unlockedSession.hmacKey) {
-    await reencryptPluginDataForAccount(updatedRecord.accountId ? updatedRecord.accountId : '', oldUnlocked.hmacKey, unlockedSession.hmacKey);
-  }
+    await saveKeyRecord(updatedRecord, false);
+    const unlockedSession = await unlockPrivateKey(updatedRecord, newPassphrase, false, true);
+    if (updatedRecord.default && unlockedSession.aesKey && oldUnlocked.aesKey) {
+      const currentCache = await getIndexWithoutBroadcast(oldUnlocked.aesKey, updatedRecord)
+      await changePassphraseForCache(currentCache, unlockedSession.aesKey, updatedRecord.id);
+      await getIndex(unlockedSession.aesKey, updatedRecord);
+    }
+    if (updatedRecord.default && oldUnlocked.hmacKey && unlockedSession.hmacKey) {
+      await reencryptPluginDataForAccount(updatedRecord.accountId ? updatedRecord.accountId : '', oldUnlocked.hmacKey, unlockedSession.hmacKey);
+    }
 
-  broadcastUnlockKey({
-    id: updatedRecord.id,
-    unlockedPrivateKey: unlockedSession.unlockedPrivateKey,
-    signingKey: unlockedSession.signingKey,
-    decryptionKey: unlockedSession.decryptionKey,
-    aesKey: unlockedSession.aesKey,
-    hmacKey: unlockedSession.hmacKey
-  });
+    broadcastUnlockKey({ 
+      id: updatedRecord.id, 
+      unlockedPrivateKey: unlockedSession.unlockedPrivateKey, 
+      signingKey: unlockedSession.signingKey, 
+      decryptionKey: unlockedSession.decryptionKey,
+      aesKey: unlockedSession.aesKey,
+      hmacKey: unlockedSession.hmacKey
+    });
 }
 
 async function changePassphraseForCache(decryptedIndex: Record<string, DecryptedCachePayload>, newAesKey: CryptoKey, keyRecordId: string) {

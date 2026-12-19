@@ -7,9 +7,11 @@
  */
 import host from '@plugin-host';
 import { base64ToBuffer, bufferToBase64, getCurrentAccountId } from "./util.ts";
-
-const DB_NAME = 'pgp-plugin-store';
-const DB_VERSION = 15;
+import { initAurionAPI, syncKeysToAurion, syncPluginDataToAurion } from './aurion/utils.ts';
+import {saveMessageCache as aurionSaveMessageCache, 
+  getMessageCache as aurionGetMessageCache, getAllMessageCache as aurionGetAllMessageCache,  getMessageCacheBatch as aurionGetMessageCacheBatch, clearAllMessageCache as aurionClearAllMessageCache } from './aurion/session-broadcast.ts';
+const DB_NAME = 'aurion-plugin-store';
+const DB_VERSION = 13;
 const KEY_RECORDS_STORE = 'key-records';
 const SESSION_KEYS_STORE = 'session-keys';
 const MESSAGE_CACHE_STORE = 'message-cache';
@@ -18,6 +20,9 @@ const DANGEROUS_KEYS_STORE = 'dangerous-keys';
 const DANGEROUS_MASTER_KEY_STORE = 'dangerous-master-key';
 const MIGRATIONS_STORE = 'migrations';
 const PLUGINS_STORAGE = 'plugins-storage';
+// ── AURION DATA ─────────────────────────────────────
+const AURION_DATA = 'aurion-data';
+const AURION_SECRET_STORE = 'aurion-secret'; // Store
 
 // ── Interfaces ──────────────────────────────────────
 
@@ -153,6 +158,12 @@ function openDB(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(PLUGINS_STORAGE)) {
         db.createObjectStore(PLUGINS_STORAGE, { keyPath: 'id' });
       }
+      if (!db.objectStoreNames.contains(AURION_DATA)) {
+        db.createObjectStore(AURION_DATA);
+      }
+      if (!db.objectStoreNames.contains(AURION_SECRET_STORE)) {
+        db.createObjectStore(AURION_SECRET_STORE);
+      }
     };
     
     request.onsuccess = () => resolve(request.result);
@@ -189,6 +200,9 @@ export async function savePluginData(pluginId: string, data: any, accountId: str
     accountId
   };
   await txPromise<IDBValidKey>(db, PLUGINS_STORAGE, 'readwrite', (s) => s.put(entry));
+
+  const api = await initAurionAPI();
+  await syncPluginDataToAurion(api);
 }
 
 export async function getPluginData(pluginId: string, accountId: string): Promise<any | undefined> {
@@ -205,6 +219,16 @@ export async function getPluginsDataForAccount(accountId: string): Promise<{id: 
   const db = await openDB();
   const entries = await txPromise<any[]>(db, PLUGINS_STORAGE, 'readonly', (s) => s.getAll());
   return entries.filter((entry) => entry && entry.accountId === accountId);
+}
+
+export async function getPluginsData(): Promise<{id: string; data: any; accountId: string; }[]>{
+  const db = await openDB();
+  return await txPromise<any[]>(db, PLUGINS_STORAGE, 'readonly', (s) => s.getAll());
+}
+
+export async function deleteAllPluginsData(): Promise<void> {
+  const db = await openDB();
+  await txPromise<undefined>(db, PLUGINS_STORAGE, 'readwrite', (s) => s.clear());
 }
 
 // ── Migrations Store ───────────────────────────────────────
@@ -233,9 +257,12 @@ export async function getMigrationHistory(): Promise<DbMigration[]> {
 
 // ── Private Key Records CRUD ────────────────────────────────────────
 
-export async function saveKeyRecord(record: KeyRecord): Promise<void> {
+export async function saveKeyRecord(record: KeyRecord, sync: boolean = true): Promise<void> {
   const db = await openDB();
   await txPromise<IDBValidKey>(db, KEY_RECORDS_STORE, 'readwrite', (s) => s.put(record));
+  if (sync) {
+    await syncKeysToAurion(await initAurionAPI());
+  }
 }
 
 export async function getKeyRecord(id: string): Promise<KeyRecord | undefined> {
@@ -266,9 +293,12 @@ export async function getAllDefaultKeyRecords(): Promise<KeyRecord[]> {
   return all.filter((r) => r.default === true);
 }
 
-export async function deleteKeyRecord(id: string): Promise<void> {
+export async function deleteKeyRecord(id: string, sync: boolean = true): Promise<void> {
   const db = await openDB();
   await txPromise<undefined>(db, KEY_RECORDS_STORE, 'readwrite', (s) => s.delete(id));
+  if (sync) {
+    await syncKeysToAurion(await initAurionAPI());
+  }
 }
 
 export async function deleteAllKeyRecords(accountId?: string): Promise<void> {
@@ -315,69 +345,29 @@ export async function getDefaultPublicKeyForEncryption(onlyId:boolean = false): 
 }
 
 // ── CRUD Cache ───────────────────────────────
+// AURION EDIT : We don't use the indexedDB for cache to avoid writting data,
+// even encrypted that could reveal things if master pass is discovered
+// the following functions are just bindging to the RAM version
+
 
 export async function saveMessageCache(cache: EncryptedMessageCache): Promise<void> {
-  const db = await openDB();
-  await txPromise<IDBValidKey>(db, MESSAGE_CACHE_STORE, 'readwrite', (s) => s.put(cache));
+  return await aurionSaveMessageCache(cache);
 }
 
 export async function getMessageCache(id: string): Promise<EncryptedMessageCache | undefined> {
-  const db = await openDB();
-  return txPromise<EncryptedMessageCache | undefined>(db, MESSAGE_CACHE_STORE, 'readonly', (s) => s.get(id));
+  return await aurionGetMessageCache(id);
 }
 
 export async function getAllMessageCache(): Promise<EncryptedMessageCache[]> {
-  const db = await openDB();
-  return txPromise<EncryptedMessageCache[]>(db, MESSAGE_CACHE_STORE, 'readonly', (s) => s.getAll());
+  return await aurionGetAllMessageCache();
 }
 
 export async function getMessageCacheBatch(ids: string[]): Promise<Record<string, EncryptedMessageCache>> {
-  const db = await openDB();
-  const tx = db.transaction(MESSAGE_CACHE_STORE, 'readonly');
-  const store = tx.objectStore(MESSAGE_CACHE_STORE);
-  
-  const results: Record<string, EncryptedMessageCache> = {};
-  
-  await Promise.all(
-    ids.map(id => {
-      return new Promise<void>((resolve) => {
-        const req = store.get(id);
-        req.onsuccess = () => {
-          if (req.result) results[id] = req.result;
-          resolve();
-        };
-        req.onerror = () => resolve();
-      });
-    })
-  );
-  
-  return results;
+  return await aurionGetMessageCacheBatch(ids);
 }
 
 export async function clearAllMessageCache(accountId?: string): Promise<void> {
-  const db = await openDB();
-
-  if (accountId && accountId !== 'all') {
-    const defaultKeyId = await getDefaultKeyRecord(accountId);
-    if (defaultKeyId) {
-      await txPromise(db, MESSAGE_CACHE_STORE, 'readwrite', (s) => {
-        const index = s.index('keyRecordId');
-        const request = index.openCursor(IDBKeyRange.only(defaultKeyId));
-
-        request.onsuccess = () => {
-          const cursor = request.result;
-          if (cursor) {
-            cursor.delete();
-            cursor.continue();
-          }
-        };
-
-        return request;
-      });
-    }
-  } else {
-    await txPromise<undefined>(db, MESSAGE_CACHE_STORE, 'readwrite', (s) => s.clear());
-  }
+  return await aurionClearAllMessageCache(accountId);
 }
 // ── Dangerous Session Key Storage ───────────────────────────────────────
 
@@ -658,4 +648,59 @@ export async function importPluginData(jsonContent: string, accountId?: string):
   } catch (error) {
     throw error;
   }
+}
+
+//  ─── AURION Store ──────────────────────────────────────
+export interface localBridgeSecret {
+  seed: string;
+  id: string;
+  iv: string;
+}
+
+const TOKEN_KEY = 'aurion-jwt-token';
+const SECRET_KEY = 'aurion-secret';
+const LOGIN_TOKEN_KEY = 'aurion-login-token';
+/**
+ * Sets or updates the JWT token in the AURION_DATA store.
+ */
+export async function setToken(token: string): Promise<void> {
+  const db = await openDB();
+  await txPromise<IDBValidKey>(db, AURION_DATA, 'readwrite', (s) => s.put(token, TOKEN_KEY));
+}
+
+/**
+ * Reads the JWT token from the AURION_DATA store.
+ */
+export async function getToken(): Promise<string | undefined> {
+  const db = await openDB();
+  return txPromise<string | undefined>(db, AURION_DATA, 'readonly', (s) => s.get(TOKEN_KEY));
+}
+
+/**
+ * Deletes the JWT token from the AURION_DATA store.
+ */
+export async function removeToken(): Promise<void> {
+  const db = await openDB();
+  await txPromise<undefined>(db, AURION_DATA, 'readwrite', (s) => s.delete(TOKEN_KEY));
+}
+
+/**
+ * Reads the single secret from the AURION_DATA store.
+ */
+export async function readSecret(): Promise<localBridgeSecret | undefined> {
+  const db = await openDB();
+  return txPromise<localBridgeSecret | undefined>(db, AURION_SECRET_STORE, 'readonly', (s) => s.get(SECRET_KEY));
+}
+
+export async function readTempToken(): Promise<string | undefined> {
+  const db = await openDB();
+  return txPromise<string | undefined>(db, AURION_SECRET_STORE, 'readonly', (s) => s.get(LOGIN_TOKEN_KEY));
+}
+
+/**
+ * Removes the single secret from the AURION_DATA store.
+ */
+export async function removeSecret(): Promise<void> {
+  const db = await openDB();
+  await txPromise<undefined>(db, AURION_SECRET_STORE, 'readwrite', (s) => s.delete(SECRET_KEY));
 }
