@@ -707,7 +707,6 @@ export function useSettingsLogic() {
           type: 'ecc',
           curve: 'ed25519Legacy',
           userIDs: [{ name: data.name, email: data.email }],
-          passphrase: data.pass,
           subkeys: [
             {
               type: 'ecc',
@@ -721,7 +720,6 @@ export function useSettingsLogic() {
         ({ privateKey, revocationCertificate } = await openpgp.generateKey({
           type: 'curve25519',
           userIDs: [{ name: data.name, email: data.email }],
-          passphrase: data.pass,
           subkeys: [{ type: 'curve25519', sign: false }],
           format: 'armored'
         }));
@@ -730,7 +728,6 @@ export function useSettingsLogic() {
           type: 'rsa',
           rsaBits: 4096,
           userIDs: [{ name: data.name, email: data.email }],
-          passphrase: data.pass,
           format: 'armored'
         }));
       }
