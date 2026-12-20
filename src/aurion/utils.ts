@@ -235,7 +235,7 @@ export async function generateKeyOnActivate() {
       }
       //if there is not default key, set this one as default
       // Check for an existing default key
-      let keyRecord = (await importOpenPgpPrivateKey(String(privateKey), data.pass, data.pass, true, data.pass )).keyRecord;
+      let keyRecord = (await importOpenPgpPrivateKey(String(privateKey), data.pass, data.pass, data.pass )).keyRecord;
 
         await handleSetServerSideEncryption(keyRecord);
 

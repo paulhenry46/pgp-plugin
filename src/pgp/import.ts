@@ -43,7 +43,6 @@ export async function importOpenPgpPrivateKey(
   armoredPrivateKeyText: string,
   storagePassphrase: string,
   currentPassphrase: string,
-  backupWithRecoveryKey: boolean = false,
   RKeyPassphrase?: string
 ): Promise<{ keyRecord: KeyRecord; keyInfo: any }> {
   if (!armoredPrivateKeyText || typeof armoredPrivateKeyText !== 'string') {
@@ -77,7 +76,7 @@ export async function importOpenPgpPrivateKey(
 
   // 3. Encrypt private key for at-rest storage
   const textBytes = new TextEncoder().encode(armoredPrivateKeyText);
-  const { encrypted, salt, iv, argon2Params } = await encryptPrivateKeyData(textBytes.buffer, storagePassphrase, backupWithRecoveryKey, RKeyPassphrase);
+  const { encrypted, salt, iv, argon2Params } = await encryptPrivateKeyData(textBytes.buffer, storagePassphrase, RKeyPassphrase);
 
   // 4. Generate KeyRecord
   //get current account ID
@@ -375,7 +374,6 @@ async function deriveSubKey(
 async function encryptPrivateKeyData(
   pkcs8Bytes: ArrayBuffer,
   passphrase: string,
-  backupWithRecoveryKey: boolean = false,
   RKeyPassphrase?: string
 ): Promise<EncryptedData & { argon2Params?: typeof ARGON2_DEFAULTS }> {
   console.log('Encrypting private key data for at-rest storage... The RKEYPassphrase is:', RKeyPassphrase);
@@ -391,7 +389,7 @@ async function encryptPrivateKeyData(
   }
 
   const {key: masterKey} = await deriveMasterHkdfKey(passphrase, salt, ARGON2_DEFAULTS);
-  if(backupWithRecoveryKey && RKeyPassphrase){
+  if(RKeyPassphrase){
     // Create an extractable version of the master key for backup
     const {rawBytes} = await deriveMasterHkdfKey(passphrase, salt, ARGON2_DEFAULTS, false);
     await backupMasterKey(rawBytes, RKeyPassphrase, passphrase);// TODO WARNING : le backup funtion attend la phrase de passe actuelle (ancienne) pour déchiffrer R. Il faut modifier.

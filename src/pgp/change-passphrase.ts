@@ -30,7 +30,6 @@ export async function changePassword(keyID: string, oldPassphrase: string, newPa
       newArmoredPgpKey, 
       newPassphrase, 
       newPassphrase,
-      true, // backupWithRecoveryKey
       oldPassphrase,
     );
 
@@ -172,7 +171,6 @@ export async function changePasswordRecovery(keyID: string, masterKeyBytes: Uint
       newArmoredPgpKey, 
       newPassphrase, 
       newPassphrase,
-      true, // backupWithRecoveryKey
       newPassphrase // Should work with the new passphrase because we changed the R key when we started the recevring process on SSO. 
     );
 
