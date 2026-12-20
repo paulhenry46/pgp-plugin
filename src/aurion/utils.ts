@@ -68,7 +68,9 @@ export async function activateAurionAPI(): Promise<boolean> {
       if(await readRecovery()){
         console.log("Recovery mode detected");
         // in the case of recovery, the master string is a JSON string containing the hkdf bytes and the new password to set.
-        const {hkdf, newPass, threeWordsHash} = JSON.parse(masterPass || '{}')
+        const {secret: hkdf, newPassword: newPass, threeWordsHash} = JSON.parse(masterPass || '{}')
+        console.log("raw data", masterPass);
+        console.log("Recovery data:", hkdf, newPass, threeWordsHash);
         void recoverAccount(hkdf, newPass, threeWordsHash);
         return false;
       }
