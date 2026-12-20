@@ -6,7 +6,7 @@ import {
   type RecoveryKeyEntry,
 } from './api.ts';
 import { initAurionAPI, syncKeysToAurion } from './utils.ts';
-import { bufferToHex, hexToBuffer } from './secrets/common.ts';
+import { hexToBuffer } from './secrets/common.ts';
 import { getAllMessageCache, getDefaultKeyRecord, listKeyRecords } from '../storage.ts';
 import { unlockPrivateKeyFromHKDFKey } from '../pgp/import.ts';
 import { broadcastUnlockKey } from '../pgp/session-broadcast.ts';
@@ -15,6 +15,7 @@ import { processSecret, sendToBridgeIframe } from './secrets/sender.ts';
 import { config } from '../shared.ts';
 import { changePasswordAurionProcessRecovery } from './opaque/index.ts';
 import { changePasswordRecovery } from '../pgp/change-passphrase.ts';
+import { base64ToBuffer, bufferToBase64 } from '../util.ts';
 
 const MASTER_KEY_AAD = 'aurionmail-recovery-data:v1:master-key';
 
@@ -61,8 +62,8 @@ async function unwrapRecoveryKey(
   }
 
   const wrappingKey = await deriveWrappingKey(password, entry);
-  const iv = hexToBuffer(entry.iv);
-  const ciphertext = hexToBuffer(entry.ciphertext);
+  const iv = base64ToBuffer(entry.iv);
+  const ciphertext = base64ToBuffer(entry.ciphertext);
 
   const plainBuffer = await crypto.subtle.decrypt(
     { name: 'AES-GCM', iv: iv as unknown as BufferSource },
@@ -138,8 +139,8 @@ export async function backupMasterKey(
   const encryptedMasterKey: EncryptedMasterKey = {
     version,
     alg: 'AES-256-GCM',
-    iv: bufferToHex(iv.buffer) || "",
-    ciphertext: bufferToHex(cipherBuffer) || "",
+    iv: bufferToBase64(iv.buffer) || "",
+    ciphertext: bufferToBase64(cipherBuffer) || "",
     aad: aadText,
   };
 
