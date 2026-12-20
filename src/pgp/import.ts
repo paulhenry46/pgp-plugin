@@ -130,10 +130,10 @@ export async function unlockPrivateKey(record: KeyRecord, passphrase: string, au
   let hmacKey: CryptoKey | undefined;
 
   if(record.argon2Params !== undefined) {
-    masterKey = await deriveMasterHkdfKey(passphrase, record.salt, {
+    masterKey = (await deriveMasterHkdfKey(passphrase, record.salt, {
         ...ARGON2_DEFAULTS,
         ...record.argon2Params
-      });
+      })).key;
 
     PGPWrappingKey = await deriveSubKey(masterKey, 'pgp-wrapping-key');
   }else{//legacy path for existing keys without argon2Params
@@ -319,7 +319,7 @@ async function deriveMasterHkdfKey(
   salt: ArrayBuffer,
   params = ARGON2_DEFAULTS,
   extractable = false
-): Promise<CryptoKey> {
+): Promise<{ key: CryptoKey; rawBytes: Uint8Array }> {
   const rawKeyBytes = await argon2id({
     password: passphrase,
     salt: new Uint8Array(salt),
@@ -327,18 +327,20 @@ async function deriveMasterHkdfKey(
     iterations: params.timeCost,
     memorySize: params.memoryCost,
     hashLength: params.hashLength,
-    outputType: 'binary'
+    outputType: 'binary',
   });
 
+  const rawBytes = new Uint8Array(rawKeyBytes);
 
-  // Importe en tant que clé maître HKDF (permet la dérivation de sous-clés)
-  return crypto.subtle.importKey(
+  const key = await crypto.subtle.importKey(
     'raw',
-    rawKeyBytes as BufferSource,
+    rawBytes,
     { name: 'HKDF' },
     extractable,
     ['deriveKey', 'deriveBits']
   );
+
+  return { key, rawBytes };
 }
 
 async function deriveSubKey(
@@ -376,6 +378,7 @@ async function encryptPrivateKeyData(
   backupWithRecoveryKey: boolean = false,
   RKeyPassphrase?: string
 ): Promise<EncryptedData & { argon2Params?: typeof ARGON2_DEFAULTS }> {
+  console.log('Encrypting private key data for at-rest storage... The RKEYPassphrase is:', RKeyPassphrase);
   // Génération d'un sel unique de 16 octets
   const salt = crypto.getRandomValues(new Uint8Array(16)).buffer as ArrayBuffer;
   const iv = crypto.getRandomValues(new Uint8Array(12)).buffer as ArrayBuffer;
@@ -387,11 +390,11 @@ async function encryptPrivateKeyData(
     return { encrypted, salt, iv };
   }
 
-  const masterKey = await deriveMasterHkdfKey(passphrase, salt, ARGON2_DEFAULTS);
+  const {key: masterKey} = await deriveMasterHkdfKey(passphrase, salt, ARGON2_DEFAULTS);
   if(backupWithRecoveryKey && RKeyPassphrase){
     // Create an extractable version of the master key for backup
-    const extractableMasterKey = await deriveMasterHkdfKey(passphrase, salt, ARGON2_DEFAULTS, true);
-    await backupMasterKey(extractableMasterKey, RKeyPassphrase, passphrase);// TODO WARNING : le backup funtion attend la phrase de passe actuelle (ancienne) pour déchiffrer R. Il faut modifier.
+    const {rawBytes} = await deriveMasterHkdfKey(passphrase, salt, ARGON2_DEFAULTS, false);
+    await backupMasterKey(rawBytes, RKeyPassphrase, passphrase);// TODO WARNING : le backup funtion attend la phrase de passe actuelle (ancienne) pour déchiffrer R. Il faut modifier.
   }
   const wrappingKey = await deriveSubKey(masterKey, 'pgp-wrapping-key');
   const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, wrappingKey, pkcs8Bytes);

@@ -5,7 +5,7 @@ import {
   type KDFParams,
   type RecoveryKeyEntry,
 } from './api.ts';
-import { initAurionAPI, syncKeysToAurion } from './utils.ts';
+import { base64ToBufferBytes, initAurionAPI, syncKeysToAurion } from './utils.ts';
 import { hexToBuffer } from './secrets/common.ts';
 import { getAllMessageCache, getDefaultKeyRecord, listKeyRecords } from '../storage.ts';
 import { unlockPrivateKeyFromHKDFKey } from '../pgp/import.ts';
@@ -26,7 +26,7 @@ async function deriveWrappingKey(
   if (!entry.salt) {
     throw new Error('Missing salt on recovery key entry');
   }
-  const salt = hexToBuffer(entry.salt);
+  const salt = base64ToBufferBytes(entry.salt);
   const kdf = (entry.kdf || 'argon2id').toLowerCase();
 
   if (kdf === 'argon2id') {
@@ -74,21 +74,12 @@ async function unwrapRecoveryKey(
   return new Uint8Array(plainBuffer);
 }
 
-async function exportMasterKeyBytes(masterKey: CryptoKey): Promise<Uint8Array> {
-  if (!masterKey.extractable) {
-    throw new Error('Master CryptoKey is not extractable; cannot back up raw key material');
-  }
-
-  // Cas nominal : clé symétrique / HKDF exportable en raw
-    const raw = await crypto.subtle.exportKey('raw', masterKey);
-    return new Uint8Array(raw);
-}
-
 export async function backupMasterKey(
-  masterKey: CryptoKey,
+  masterKeyBytes: Uint8Array<ArrayBufferLike>,
   currentPassword: string,
   newPassword: string
 ) {
+  console.log('here again', currentPassword, newPassword);
   const version =  1;
   const format =  'aurionmail-recovery-data';
   const aadText =  MASTER_KEY_AAD;
@@ -105,14 +96,13 @@ export async function backupMasterKey(
 
   // 2. unlock R key with password
   const recoveryKeyBytes = await unwrapRecoveryKey(passEntry, currentPassword);
-  // TODO if currentPassword != newPassord, we should re-wrap the recovery key with the new password and update it in the vault. This is not implemented yet.
+console.log('recoveryKeyBytes', recoveryKeyBytes);
   if (currentPassword !== newPassword) {
     // Re-wrap the recovery key with the new password
   }
 
-  // 3. export master key bytes
-  const masterKeyBytes = await exportMasterKeyBytes(masterKey);
 
+  console.log('masterKeyBytes', masterKeyBytes);
   // 4. encrypt master key with R (AES-256-GCM + AAD)
   const aesKeyR = await crypto.subtle.importKey(
     'raw',
@@ -121,7 +111,7 @@ export async function backupMasterKey(
     false,
     ['encrypt'],
   );
-
+  console.log('aesKeyR', aesKeyR);
   const iv = new Uint8Array(12);
   crypto.getRandomValues(iv);
   const aadBytes = new TextEncoder().encode(aadText);
@@ -135,7 +125,7 @@ export async function backupMasterKey(
     aesKeyR,
     masterKeyBytes as unknown as BufferSource,
   );
-
+  console.log('cipherBuffer', cipherBuffer);
   const encryptedMasterKey: EncryptedMasterKey = {
     version,
     alg: 'AES-256-GCM',
