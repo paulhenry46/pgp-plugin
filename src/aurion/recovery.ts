@@ -5,9 +5,8 @@ import {
   type KDFParams,
   type RecoveryKeyEntry,
 } from './api.ts';
-import { base64ToBuffer, bufferToBase64 } from '../util.ts';
 import { initAurionAPI, syncKeysToAurion } from './utils.ts';
-import { hexToBuffer } from './secrets/common.ts';
+import { bufferToHex, hexToBuffer } from './secrets/common.ts';
 import { getAllMessageCache, getDefaultKeyRecord, listKeyRecords } from '../storage.ts';
 import { unlockPrivateKeyFromHKDFKey } from '../pgp/import.ts';
 import { broadcastUnlockKey } from '../pgp/session-broadcast.ts';
@@ -19,14 +18,6 @@ import { changePasswordRecovery } from '../pgp/change-passphrase.ts';
 
 const MASTER_KEY_AAD = 'aurionmail-recovery-data:v1:master-key';
 
-function base64ToBytes(b64: string): Uint8Array {
-  const buf = base64ToBuffer(b64);
-  if (!buf) {
-    throw new Error('Invalid base64 data');
-  }
-  return new Uint8Array(buf);
-}
-
 async function deriveWrappingKey(
   password: string,
   entry: RecoveryKeyEntry,
@@ -34,7 +25,7 @@ async function deriveWrappingKey(
   if (!entry.salt) {
     throw new Error('Missing salt on recovery key entry');
   }
-  const salt = base64ToBytes(entry.salt);
+  const salt = hexToBuffer(entry.salt);
   const kdf = (entry.kdf || 'argon2id').toLowerCase();
 
   if (kdf === 'argon2id') {
@@ -58,31 +49,6 @@ async function deriveWrappingKey(
     );
   }
 
-  if (kdf === 'pbkdf2-sha256' || kdf === 'pbkdf2') {
-    const iterations = entry.kdf_params?.t ?? 210_000;
-    const enc = new TextEncoder();
-    const baseKey = await crypto.subtle.importKey(
-      'raw',
-      enc.encode(password),
-      'PBKDF2',
-      false,
-      ['deriveKey'],
-    );
-
-    return crypto.subtle.deriveKey(
-      {
-        name: 'PBKDF2',
-        salt: salt as unknown as BufferSource,
-        iterations,
-        hash: 'SHA-256',
-      },
-      baseKey,
-      { name: 'AES-GCM', length: 256 },
-      false,
-      ['decrypt'],
-    );
-  }
-
   throw new Error(`Unsupported KDF: ${entry.kdf}`);
 }
 
@@ -95,8 +61,8 @@ async function unwrapRecoveryKey(
   }
 
   const wrappingKey = await deriveWrappingKey(password, entry);
-  const iv = base64ToBytes(entry.iv);
-  const ciphertext = base64ToBytes(entry.ciphertext);
+  const iv = hexToBuffer(entry.iv);
+  const ciphertext = hexToBuffer(entry.ciphertext);
 
   const plainBuffer = await crypto.subtle.decrypt(
     { name: 'AES-GCM', iv: iv as unknown as BufferSource },
@@ -113,15 +79,8 @@ async function exportMasterKeyBytes(masterKey: CryptoKey): Promise<Uint8Array> {
   }
 
   // Cas nominal : clé symétrique / HKDF exportable en raw
-  try {
     const raw = await crypto.subtle.exportKey('raw', masterKey);
     return new Uint8Array(raw);
-  } catch {
-    // Fallback si l'implémentation n'autorise exportKey('raw') que sur certains usages
-    const jwk = await crypto.subtle.exportKey('jwk', masterKey);
-    const encoded = new TextEncoder().encode(JSON.stringify(jwk));
-    return new Uint8Array(encoded);
-  }
 }
 
 export async function backupMasterKey(
@@ -179,8 +138,8 @@ export async function backupMasterKey(
   const encryptedMasterKey: EncryptedMasterKey = {
     version,
     alg: 'AES-256-GCM',
-    iv: bufferToBase64(iv.buffer) || "",
-    ciphertext: bufferToBase64(cipherBuffer) || "",
+    iv: bufferToHex(iv.buffer) || "",
+    ciphertext: bufferToHex(cipherBuffer) || "",
     aad: aadText,
   };
 
