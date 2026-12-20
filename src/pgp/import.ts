@@ -404,18 +404,18 @@ async function encryptPrivateKeyData(
 //// AURION PGP RECOVERY
 export async function unlockPrivateKeyFromHKDFKey(record: KeyRecord, bytes: Uint8Array<ArrayBufferLike>): Promise<UnlockResult> {
   console.log('Unlocking private key for record ID:', record.id);
-  let masterKey: CryptoKey;
   let PGPWrappingKey: CryptoKey | undefined;
   let aesKey: CryptoKey | undefined;
   let hmacKey: CryptoKey | undefined;
 
-    masterKey = await crypto.subtle.importKey(
-      "raw",
-      bytes as unknown as BufferSource,
-      "HKDF",
-      false,
-      ["deriveKey", "deriveBits"]
-    )
+  const rawBytes = new Uint8Array(bytes);
+  const masterKey = await crypto.subtle.importKey(
+    "raw",
+    rawBytes,
+    { name: 'HKDF' },
+    false,
+    ['deriveKey', 'deriveBits']
+  );
     PGPWrappingKey = await deriveSubKey(masterKey, 'pgp-wrapping-key');
   
   let rawTextBytes: ArrayBuffer;
