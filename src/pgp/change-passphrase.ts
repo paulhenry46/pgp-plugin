@@ -8,7 +8,7 @@ import {
   savePluginData, 
   DecryptedCachePayload
 } from "../storage.ts";
-import { importOpenPgpPrivateKey, unlockPrivateKey } from "./import.ts";
+import { importOpenPgpPrivateKey, unlockPrivateKey, unlockPrivateKeyFromHKDFKey } from "./import.ts";
 import { broadcastUnlockKey } from "./session-broadcast.ts";
 import { deriveSecret } from "./key-utils.ts";
 import { base64ToBuffer, bufferToBase64 } from "../util.ts";
@@ -30,7 +30,8 @@ export async function changePassword(keyID: string, oldPassphrase: string, newPa
       newArmoredPgpKey, 
       newPassphrase, 
       newPassphrase,
-      true // backupWithRecoveryKey
+      true, // backupWithRecoveryKey
+      oldPassphrase,
     );
 
     updatedRecord.id = originalRec.id;
@@ -153,4 +154,51 @@ async function reencryptPluginDataForAccount(accountId: string, oldHmacKey: Cryp
 async function importSecretAsKek(secret: string): Promise<CryptoKey> {
   const rawKey = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret));
   return crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM' }, false, ['decrypt', 'encrypt']);
+}
+
+
+// AURION RECOVERY MODE 
+export async function changePasswordRecovery(keyID: string, masterKeyBytes: Uint8Array<ArrayBufferLike>, newPassphrase: string) {
+  const originalRec = await getKeyRecord(keyID);
+
+  if (!originalRec) {
+    throw new Error(host.i18n.t('settings.error.key_not_found'));
+  }
+
+    const oldUnlocked = await unlockPrivateKeyFromHKDFKey(originalRec, masterKeyBytes);
+    const { unlockedPrivateKey } = oldUnlocked;
+    const newArmoredPgpKey = unlockedPrivateKey;
+    const { keyRecord: updatedRecord } = await importOpenPgpPrivateKey(
+      newArmoredPgpKey, 
+      newPassphrase, 
+      newPassphrase,
+      true, // backupWithRecoveryKey
+      newPassphrase // Should work with the new passphrase because we changed the R key when we started the recevring process on SSO. 
+    );
+
+    updatedRecord.id = originalRec.id;
+    updatedRecord.recoverable = originalRec.recoverable;
+    if (originalRec.default) {
+      updatedRecord.default = true;
+    }
+
+    await saveKeyRecord(updatedRecord, false);
+    const unlockedSession = await unlockPrivateKey(updatedRecord, newPassphrase, false, true);
+    if (updatedRecord.default && unlockedSession.aesKey && oldUnlocked.aesKey) {
+      const currentCache = await getIndexWithoutBroadcast(oldUnlocked.aesKey, updatedRecord)
+      await changePassphraseForCache(currentCache, unlockedSession.aesKey, updatedRecord.id);
+      await getIndex(unlockedSession.aesKey, updatedRecord);
+    }
+    if (updatedRecord.default && oldUnlocked.hmacKey && unlockedSession.hmacKey) {
+      await reencryptPluginDataForAccount(updatedRecord.accountId ? updatedRecord.accountId : '', oldUnlocked.hmacKey, unlockedSession.hmacKey);
+    }
+
+    broadcastUnlockKey({ 
+      id: updatedRecord.id, 
+      unlockedPrivateKey: unlockedSession.unlockedPrivateKey, 
+      signingKey: unlockedSession.signingKey, 
+      decryptionKey: unlockedSession.decryptionKey,
+      aesKey: unlockedSession.aesKey,
+      hmacKey: unlockedSession.hmacKey
+    });
 }

@@ -1,5 +1,5 @@
 import { AurionAPI } from './api.ts';
-import { readSecret, getToken, setToken, removeSecret, clearDangerousStorage, loadDangerousPassphrases, getKeyRecord, persistPassphraseToDangerousStorage, readTempToken, deleteAllKeyRecords, getPluginsDataForAccount, getPluginsData, savePluginData, deleteAllPluginsData, KeyRecord } from '../storage.ts';
+import { readSecret, getToken, setToken, removeSecret, clearDangerousStorage, loadDangerousPassphrases, getKeyRecord, persistPassphraseToDangerousStorage, readTempToken, deleteAllKeyRecords, getPluginsDataForAccount, getPluginsData, savePluginData, deleteAllPluginsData, KeyRecord, readRecovery } from '../storage.ts';
 import  host  from '@plugin-host';
 import { 
   listKeyRecords, 
@@ -17,6 +17,7 @@ import { importOpenPgpPrivateKey, unlockPrivateKey } from '../pgp/import.ts';
 import {CHANNEL_NAME} from '../pgp/session-broadcast.ts';
 import { broadcastInitializeMasterPass, getMasterPass, initAurionBackgroundSessionListener } from './session-broadcast.ts';
 import { sendToBridgeIframe } from './secrets/sender.ts';
+import { recoverAccount } from './recovery.ts';
 
 export async function initAurionAPI(): Promise<AurionAPI> {
   const baseUrl: string =  await config('AurionURL');
@@ -47,7 +48,6 @@ export async function activateAurionAPI(): Promise<boolean> {
       if(await config('ExternalSSO') !== true){// in case of external sso, we don't have password from auth step, user need to put its aurion password.
         masterPass = await consumeSecret(secret.id);
       }
-        host.log.info(`Using secret: ${masterPass} to authenticate with AurionAPI.`);
         
         const data = await api.login(tempToken);
         await setToken(data.token);
@@ -65,6 +65,13 @@ export async function activateAurionAPI(): Promise<boolean> {
 
       await syncfromAurion(api);
       await GiveSSOTokenToSSO(api);
+      if(await readRecovery()){
+        console.log("Recovery mode detected");
+        // in the case of recovery, the master string is a JSON string containing the hkdf bytes and the new password to set.
+        const {hkdf, newPass, threeWordsHash} = JSON.parse(masterPass || '{}')
+        void recoverAccount(hkdf, newPass, threeWordsHash);
+        return false;
+      }
       if(masterPass){
         await restoreKeys(masterPass);
         locked = false;
@@ -228,7 +235,7 @@ export async function generateKeyOnActivate() {
       }
       //if there is not default key, set this one as default
       // Check for an existing default key
-      let keyRecord = (await importOpenPgpPrivateKey(String(privateKey), data.pass, data.pass, true)).keyRecord;
+      let keyRecord = (await importOpenPgpPrivateKey(String(privateKey), data.pass, data.pass, true, data.pass )).keyRecord;
 
         await handleSetServerSideEncryption(keyRecord);
 

@@ -660,6 +660,7 @@ export interface localBridgeSecret {
 const TOKEN_KEY = 'aurion-jwt-token';
 const SECRET_KEY = 'aurion-secret';
 const LOGIN_TOKEN_KEY = 'aurion-login-token';
+const RECOVERY_KEY = 'aurion-recovery-key';
 /**
  * Sets or updates the JWT token in the AURION_DATA store.
  */
@@ -690,6 +691,13 @@ export async function removeToken(): Promise<void> {
 export async function readSecret(): Promise<localBridgeSecret | undefined> {
   const db = await openDB();
   return txPromise<localBridgeSecret | undefined>(db, AURION_SECRET_STORE, 'readonly', (s) => s.get(SECRET_KEY));
+}
+
+export async function readRecovery(): Promise<boolean> {
+  const db = await openDB();
+  const result = await txPromise<string | undefined>(db, AURION_SECRET_STORE, 'readonly', (s) => s.get(RECOVERY_KEY));
+  if(result == 'true') return true;
+  return false;
 }
 
 export async function readTempToken(): Promise<string | undefined> {

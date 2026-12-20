@@ -1,11 +1,21 @@
 import { argon2id } from 'hash-wasm';
+import host from '@plugin-host';
 import {
   type EncryptedMasterKey,
   type KDFParams,
   type RecoveryKeyEntry,
 } from './api.ts';
 import { base64ToBuffer, bufferToBase64 } from '../util.ts';
-import { initAurionAPI } from './utils.ts';
+import { initAurionAPI, syncKeysToAurion } from './utils.ts';
+import { hexToBuffer } from './secrets/common.ts';
+import { getAllMessageCache, getDefaultKeyRecord, listKeyRecords } from '../storage.ts';
+import { unlockPrivateKeyFromHKDFKey } from '../pgp/import.ts';
+import { broadcastUnlockKey } from '../pgp/session-broadcast.ts';
+import { fetchCryptDriveSecret } from './cryptpad/utils.ts';
+import { processSecret, sendToBridgeIframe } from './secrets/sender.ts';
+import { config } from '../shared.ts';
+import { changePasswordAurionProcessRecovery } from './opaque/index.ts';
+import { changePasswordRecovery } from '../pgp/change-passphrase.ts';
 
 const MASTER_KEY_AAD = 'aurionmail-recovery-data:v1:master-key';
 
@@ -116,7 +126,8 @@ async function exportMasterKeyBytes(masterKey: CryptoKey): Promise<Uint8Array> {
 
 export async function backupMasterKey(
   masterKey: CryptoKey,
-  password: string,
+  currentPassword: string,
+  newPassword: string
 ) {
   const version =  1;
   const format =  'aurionmail-recovery-data';
@@ -133,7 +144,11 @@ export async function backupMasterKey(
   }
 
   // 2. unlock R key with password
-  const recoveryKeyBytes = await unwrapRecoveryKey(passEntry, password);
+  const recoveryKeyBytes = await unwrapRecoveryKey(passEntry, currentPassword);
+  // TODO if currentPassword != newPassord, we should re-wrap the recovery key with the new password and update it in the vault. This is not implemented yet.
+  if (currentPassword !== newPassword) {
+    // Re-wrap the recovery key with the new password
+  }
 
   // 3. export master key bytes
   const masterKeyBytes = await exportMasterKeyBytes(masterKey);
@@ -171,4 +186,92 @@ export async function backupMasterKey(
 
   // 5. uplod to /api/recovery-vault/master-key
   return aurionApi.upsertRecoveryMasterKey(encryptedMasterKey, version, format);
+}
+
+
+
+/// When it is time to recover 
+export async function recoverAccount(masterKeyBytesHex: string, newPassword: string, threeWordsHash: string){
+  const masterKeyBytes = hexToBuffer(masterKeyBytesHex);
+  // get default key
+  const rec = await getDefaultKeyRecord()
+  if(!rec){
+    throw new Error("No default key found for this account.");
+  }
+
+  //1. Unlock key
+
+  // This naturally calls `getIndex` inside unlockPrivateKey and loads RAM
+    const { unlockedPrivateKey, signingKey, decryptionKey, aesKey, hmacKey } = await unlockPrivateKeyFromHKDFKey(rec, masterKeyBytes);
+  
+            broadcastUnlockKey({ 
+          id: rec.id, 
+          unlockedPrivateKey, 
+          signingKey, 
+          decryptionKey ,
+          aesKey: aesKey,
+          hmacKey: hmacKey
+        });
+  
+      
+
+  //2. Change password for key.
+
+        // 1. We get old cryptpad secret
+        const oldSecret = await fetchCryptDriveSecret();
+        if(!oldSecret){
+          host.toast.error(host.i18n.t('settings.error.generic_failure', { message: "Unable to fetch old secret" }));
+          return;
+        }
+        await changePasswordRecovery(rec.id, masterKeyBytes, newPassword);
+        // TODO : when changin password, we must deconnect all others client to avoid them to upload legacy keys.
+        // 2. We get new cryptpad secret
+        // normally, the background RAM store was updated with new key, so we can fetch it again to get the new secret
+        const newSecret = await fetchCryptDriveSecret();
+        if(!newSecret){
+          host.toast.error(host.i18n.t('settings.error.generic_failure', { message: "Unable to fetch new secret" }));
+          return;
+        }
+        // at this point, all changes are local.
+        const oldSecretEncryptedData = await processSecret(oldSecret);
+        const newSecretEncryptedData = await processSecret(newSecret);
+        const api = await initAurionAPI();
+        const { id: oldId } = await api.createBridgeSecret(oldSecretEncryptedData.ciphertextHex);
+        const { id: authId } = await api.createBridgeSecret(oldSecretEncryptedData.ciphertextHex);
+        const { id: newId } = await api.createBridgeSecret(newSecretEncryptedData.ciphertextHex);
+        const cryptpadDomain = await config('CryptpadURL');
+        await sendToBridgeIframe(cryptpadDomain + '/bridge-minimal.html', cryptpadDomain, {
+          type: 'CHANGE_SECRET',
+          authSecret: { id: authId, seed: oldSecretEncryptedData.seedHex, iv: oldSecretEncryptedData.ivHex },
+          oldSecret: { id: oldId, seed: oldSecretEncryptedData.seedHex, iv: oldSecretEncryptedData.ivHex },
+          newSecret: { id: newId, seed: newSecretEncryptedData.seedHex, iv: newSecretEncryptedData.ivHex }
+        });
+        await syncKeysToAurion(api);
+        await api.clearMessageCache();
+        await api.deleteTree();
+        await api.addMessages(await getAllMessageCache());
+        // derivate auth password from secrets to update
+        const username = rec.email.split('@')[0];
+        const salt = new TextEncoder().encode(`auth_salt_${username}`);
+        const newHash = await argon2id({
+            password: newPassword,
+            salt: salt,
+            parallelism: 1,
+            iterations: 3,
+            memorySize: 65536,
+            hashLength: 32,
+            outputType: 'hex',
+          });
+  
+        await changePasswordAurionProcessRecovery(username, newHash, threeWordsHash);
+  
+        host.toast.success("Your passphrase has been successfully changed!");
+  
+        await host.ui.confirm({
+          title: host.i18n.t('settings.cryptpad.popup_title'),
+          message: host.i18n.t('settings.cryptpad.popup_message'),
+          confirmLabel: host.i18n.t('settings.cryptpad.ok'),
+        });
+        host.ui.openExternalUrl(cryptpadDomain + '/login?from=aurion');
+        host.toast.success(host.i18n.t('settings.success.key_unlocked', { identity: rec.email || host.i18n.t('settings.label.generic_key') }));
 }
