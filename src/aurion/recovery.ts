@@ -5,7 +5,7 @@ import {
   type KDFParams,
   type RecoveryKeyEntry,
 } from './api.ts';
-import { base64ToBufferBytes, initAurionAPI, syncKeysToAurion } from './utils.ts';
+import { activateAurionAPI, base64ToBufferBytes, initAurionAPI, syncKeysToAurion } from './utils.ts';
 import { hexToBuffer } from './secrets/common.ts';
 import { getAllMessageCache, getDefaultKeyRecord, listKeyRecords } from '../storage.ts';
 import { unlockPrivateKeyFromHKDFKey } from '../pgp/import.ts';
@@ -99,6 +99,51 @@ export async function backupMasterKey(
 console.log('recoveryKeyBytes', recoveryKeyBytes);
   if (currentPassword !== newPassword) {
     // Re-wrap the recovery key with the new password
+  const salt = crypto.getRandomValues(new Uint8Array(16))
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+    const DEFAULT_ARGON2_PARAMS: KDFParams = {
+  m: 65536, // 64 MiB
+  t: 3,
+  p: 1,
+}
+    const params =  DEFAULT_ARGON2_PARAMS
+    const rawKey = await argon2id({
+      password: newPassword,
+      salt,
+      parallelism: params.p,
+      iterations: params.t,
+      memorySize: params.m,
+      hashLength: 32,
+      outputType: "binary",
+    })
+
+    const aesKey = await crypto.subtle.importKey(
+      "raw",
+      rawKey as unknown as BufferSource,
+      { name: "AES-GCM", length: 256 },
+      false,
+      ["encrypt"]
+    )
+
+  const cipherBuffer = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv: iv as unknown as BufferSource },
+    aesKey,
+    recoveryKeyBytes as BufferSource
+  )
+
+  const newEntry: RecoveryKeyEntry = {
+    id: "rec-pass-1",
+    type: "pass",
+    alg: "AES-256-GCM",
+    kdf: "argon2id",
+    kdf_params: { ...DEFAULT_ARGON2_PARAMS },
+    salt: bufferToBase64(salt),
+    iv: bufferToBase64(iv),
+    ciphertext: bufferToBase64(new Uint8Array(cipherBuffer))||"",
+    hash: undefined,
+  }
+
+   const result = await (await initAurionAPI()).addOrReplaceRecoveryKeys([newEntry]);
   }
 
 
