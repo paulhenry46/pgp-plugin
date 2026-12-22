@@ -481,16 +481,11 @@ export function ProxySection({ accountId, busy = false }: ProxySectionProps) {
           </div>
 
           {/* 2. Comptes sur lesquels j'ai procuration */}
+          {data.proxy_for.length === 0 ? (
           <div style={subBoxStyle}>
             <div style={{ fontSize: '0.875rem', fontWeight: 600, marginTop: '12px' }}>
               {host.i18n.t('settings.proxy.proxy_for_title')}
             </div>
-
-            {data.proxy_for.length === 0 ? (
-              <p style={{ margin: 0, fontSize: '0.8125rem', color: 'var(--color-muted-foreground, #64748b)' }}>
-                {host.i18n.t('settings.proxy.no_proxy_for')}
-              </p>
-            ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 {data.proxy_for.map((target) => {
                   const badge = formatStateBadge(target.state);
@@ -548,8 +543,8 @@ export function ProxySection({ accountId, busy = false }: ProxySectionProps) {
                   );
                 })}
               </div>
-            )}
           </div>
+          ) : ("")}
         </>
       )}
     </section>
