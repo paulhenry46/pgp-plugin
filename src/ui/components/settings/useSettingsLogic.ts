@@ -26,7 +26,7 @@ import { AccountEntry, bufferToBytes, bytesToBuffer, EncryptionAtRestConfig, gen
 import { changePassword } from '../../../pgp/change-passphrase.ts';
 import { settings } from '../../../shared.ts';
 import { getMasterPass } from '../../../aurion/session-broadcast.ts';
-import { fetchCryptDriveSecret } from '../../../aurion/cryptpad/utils.ts';
+import { fetchCryptDriveSecret, sendDATAtoCryptpad } from '../../../aurion/cryptpad/utils.ts';
 import { processSecret, sendToBridgeIframe } from '../../../aurion/secrets/sender.ts';
 import { initAurionAPI, syncKeysToAurion } from '../../../aurion/utils.ts';
 import { config } from '../../../shared.ts';
@@ -881,6 +881,7 @@ export function useSettingsLogic() {
       const { id: authId } = await api.createBridgeSecret(oldSecretEncryptedData.ciphertextHex);
       const { id: newId } = await api.createBridgeSecret(newSecretEncryptedData.ciphertextHex);
       const cryptpadDomain = await config('CryptpadURL');
+      await sendDATAtoCryptpad(cryptpadDomain);
       await sendToBridgeIframe(cryptpadDomain + '/bridge-minimal.html', cryptpadDomain, {
         type: 'CHANGE_SECRET',
         authSecret: { id: authId, seed: oldSecretEncryptedData.seedHex, iv: oldSecretEncryptedData.ivHex },

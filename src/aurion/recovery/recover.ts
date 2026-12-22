@@ -4,7 +4,7 @@ import { hexToBuffer } from '../secrets/common.ts';
 import { getAllMessageCache, getDefaultKeyRecord } from '../../storage.ts';
 import { unlockPrivateKeyFromHKDFKey } from '../../pgp/import.ts';
 import { broadcastUnlockKey } from '../../pgp/session-broadcast.ts';
-import { fetchCryptDriveSecret } from '../cryptpad/utils.ts';
+import { fetchCryptDriveSecret, sendDATAtoCryptpad } from '../cryptpad/utils.ts';
 import { processSecret, sendToBridgeIframe } from '../secrets/sender.ts';
 import { config } from '../../shared.ts';
 import { changePasswordAurionProcessRecovery } from '../opaque/index.ts';
@@ -43,6 +43,7 @@ async function rotateCryptpadSecret(
   ]);
 
   const cryptpadDomain = await config('CryptpadURL');
+  await sendDATAtoCryptpad(cryptpadDomain);// to avoid logout because tree sync doens't have a valid key.
   await sendToBridgeIframe(`${cryptpadDomain}/bridge-minimal.html`, cryptpadDomain, {
     type: 'CHANGE_SECRET',
     authSecret: { id: authId, seed: oldData.seedHex, iv: oldData.ivHex },
