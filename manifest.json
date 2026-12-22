@@ -490,7 +490,28 @@
       "settings.recovery.words_downloaded_label": "Recovery words downloaded when creating account.",
       "settings.recovery.no_users": "No recovery users configured.",
       "settings.recovery.removing_user": "Removing...",
-      "settings.recovery.remove_user_btn": "Remove"
+      "settings.recovery.remove_user_btn": "Remove",
+      "settings.logs.title": "Security log",
+      "settings.logs.desc": "Sensitive activity and recovery requests on your account.",
+      "settings.logs.filter_label": "Filter by type",
+      "settings.logs.filter_all": "All",
+      "settings.logs.refresh": "Refresh",
+      "settings.logs.loading": "Loading...",
+      "settings.logs.empty": "No events recorded.",
+      "settings.logs.type_recovery_requested": "Recovery request (trusted user)",
+      "settings.logs.type_recovery_accessed": "Recovery accessed (trusted user)",
+      "settings.logs.type_recovery_words": "Recovery accessed (words)",
+      "settings.logs.type_hold": "Account placed on hold",
+      "settings.logs.type_password_changed": "Password changed",
+      "settings.logs.pending_badge": "Pending",
+      "settings.logs.canceled_badge": "Canceled",
+      "settings.logs.cancel_btn": "Cancel request",
+      "settings.logs.canceling": "Canceling...",
+      "settings.logs.info_canceled": "Recovery request canceled.",
+      "settings.logs.err_load": "Failed to load security logs.",
+      "settings.logs.err_cancel": "Failed to cancel recovery request.",
+      "settings.logs.prev": "Previous",
+      "settings.logs.next": "Next"
     }
   }
 }

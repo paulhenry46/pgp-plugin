@@ -12,6 +12,7 @@ import { DangerZone } from '../aurion/components/DangerZone.tsx';
 import { openCryptpad } from '../aurion/cryptpad/utils.ts';
 import { ProxySection } from '../aurion/components/ProxySection.tsx';
 import { RecoverySection } from '../aurion/components/RecoverySection.tsx';
+import { LogsSection } from '../aurion/components/LogsSection.tsx';
 
 export function SettingsSection() {
 const {
@@ -285,6 +286,10 @@ const {
       accountId={selectedAccountId}
       onChangePassphrase={changePass}
       onGlobalLogout={()=> {openCryptpad(true)}}
+      />
+      <LogsSection 
+      accountId={selectedAccountId}
+      busy={busy}
       />
     </div>
   );

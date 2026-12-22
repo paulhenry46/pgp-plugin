@@ -131,6 +131,33 @@ export interface NetworkVaultPayload {
   pluginsData?: any[];
 }
 
+export type LogType =
+  | 'password_changed'
+  | 'recovery_requested_by_truster_user'
+  | 'recovery_accessed_by_truster_user'
+  | 'recovery_accessed_by_words'
+  | 'account_placed_on_hold_by';
+
+export interface UserLog {
+  id: string;
+  userId: string;
+  createdAt: string;
+  type: LogType | string;
+  data: string;
+}
+
+export interface ListLogsParams {
+  limit?: number;
+  offset?: number;
+  type?: LogType | string;
+}
+
+export interface ListLogsResponse {
+  logs: UserLog[];
+  limit: number;
+  offset: number;
+}
+
 const base64ToUint8Array = (base64: string): Uint8Array => {
   const result = base64ToBuffer(base64);
   if (result) return new Uint8Array(result);
@@ -492,5 +519,32 @@ export class AurionAPI {
       method: 'PUT',
       body: JSON.stringify(payload),
     });
+  }
+
+  public async getLogs(params: ListLogsParams = {}): Promise<ListLogsResponse> {
+    const search = new URLSearchParams();
+    if (params.limit !== undefined) search.set('limit', String(params.limit));
+    if (params.offset !== undefined) search.set('offset', String(params.offset));
+    if (params.type) search.set('type', params.type);
+
+    const query = search.toString();
+    const endpoint = query ? `/api/logs?${query}` : '/api/logs';
+
+    return this.request<ListLogsResponse>(endpoint, {
+      method: 'GET',
+    });
+  }
+
+  public async cancelRecoveryRequestLog(logId: string): Promise<UserLog> {
+    if (!logId.trim()) {
+      throw new Error('logId is required');
+    }
+
+    return this.request<UserLog>(
+      `/api/logs/${encodeURIComponent(logId.trim())}/cancel-recovery`,
+      {
+        method: 'POST',
+      },
+    );
   }
 }
