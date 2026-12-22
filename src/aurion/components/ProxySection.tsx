@@ -481,7 +481,7 @@ export function ProxySection({ accountId, busy = false }: ProxySectionProps) {
           </div>
 
           {/* 2. Comptes sur lesquels j'ai procuration */}
-          {data.proxy_for.length === 0 ? (
+          {data.proxy_for.length != 0 ? (
           <div style={subBoxStyle}>
             <div style={{ fontSize: '0.875rem', fontWeight: 600, marginTop: '12px' }}>
               {host.i18n.t('settings.proxy.proxy_for_title')}

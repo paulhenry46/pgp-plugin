@@ -272,14 +272,6 @@ const {
         onImportCertFile={importCertFile}
         onSearchAndImportKey={handleSearchAndImportKey}
       />
-
-      <BackupSection
-        busy={busy}
-        jsonFileRef={jsonFileRef}
-        onExportJSON={handleExportJSON}
-        onImportJSON={handleImportJSON}
-        accountId={selectedAccountId}
-      />
       <ProxySection
         accountId={selectedAccountId}
         busy={busy}

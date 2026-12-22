@@ -429,7 +429,7 @@
       "settings.danger.global_logout_action" : "Disconnect",
       "settings.danger_zone_title" : "Account settings",
       "settings.danger_zone_desc" : "Manage your account and sessions with these settings. ",
-      "settings.proxy.title": "Proxy & Emergency Hold",
+      "settings.proxy.title": "Emergency Hold",
       "settings.proxy.desc": "Assign trusted accounts that can place your account on hold without read access to your data, or manage accounts you act as proxy for.",
       "settings.proxy.refresh": "Refresh",
       "settings.proxy.loading": "Loading...",
@@ -469,7 +469,28 @@
       "settings.proxy.err_hold": "Error placing account on hold.",
       "settings.proxy.err_regenerate": "Error regenerating unlock code.",
       "settings.proxy.err_copy": "Automatic copy failed, select the code manually.",
-      "settings.proxy.state_pending_reset_description": "This account is currently pending a password reset. To unlock it and be able to log in, you must change the password."
+      "settings.proxy.state_pending_reset_description": "This account is currently pending a password reset. To unlock it and be able to log in, you must change the password.",
+      "settings.recovery.type_user": "User",
+      "settings.recovery.type_words": "Recovery words",
+      "settings.recovery.err_load": "Failed to load recovery keys.",
+      "settings.recovery.add_user_title": "Add a trusted user for recovery",
+      "settings.recovery.add_user_email_label": "User email",
+      "settings.recovery.current_password_label": "Current password",
+      "settings.recovery.err_invalid_email": "Please enter a valid email address.",
+      "settings.recovery.info_user_added": "Recovery key added for",
+      "settings.recovery.err_add_user": "Failed to add user recovery key.",
+      "settings.recovery.err_remove_not_implemented": "Removing a user recovery key is not yet implemented.",
+      "settings.recovery.title": "Account Recovery",
+      "settings.recovery.desc": "Manage your recovery words and trusted users who can help you recover access to your account.",
+      "settings.recovery.state_pending_reset_description": "Recovery keys cannot be viewed or modified while a password reset is pending.",
+      "settings.recovery.adding_user": "Adding...",
+      "settings.recovery.add_user_btn": "Add recovery user",
+      "settings.recovery.loading": "Loading recovery keys...",
+      "settings.recovery.no_secrets": "No recovery words configured.",
+      "settings.recovery.words_downloaded_label": "Recovery words downloaded when creating account.",
+      "settings.recovery.no_users": "No recovery users configured.",
+      "settings.recovery.removing_user": "Removing...",
+      "settings.recovery.remove_user_btn": "Remove"
     }
   }
 }

@@ -24,24 +24,17 @@ function formatRecoveryTypeBadge(type: RecoveryKeyType): {
     case 'user':
       return {
         label: host.i18n.t('settings.recovery.type_user'),
-        bg: 'rgba(37, 99, 235, 0.1)',
-        color: '#1d4ed8',
-        border: 'rgba(37, 99, 235, 0.3)',
-      };
-    case 'pass':
-      return {
-        label: host.i18n.t('settings.recovery.type_pass'),
-        bg: 'rgba(217, 119, 6, 0.12)',
-        color: '#b45309',
-        border: 'rgba(217, 119, 6, 0.35)',
+        bg: 'color-mix(in srgb, var(--color-primary, #2563eb) 8%, transparent)',
+        color: 'var(--color-primary, #1d4ed8)',
+        border: 'color-mix(in srgb, var(--color-primary, #2563eb) 22%, transparent)',
       };
     case 'words':
     default:
       return {
         label: host.i18n.t('settings.recovery.type_words'),
-        bg: 'rgba(22, 163, 74, 0.1)',
-        color: '#15803d',
-        border: 'rgba(22, 163, 74, 0.3)',
+        bg: 'color-mix(in srgb, var(--color-success, #16a34a) 8%, transparent)',
+        color: 'var(--color-success, #16a34a)',
+        border: 'color-mix(in srgb, var(--color-success, #16a34a) 22%, transparent)',
       };
   }
 }
@@ -94,7 +87,7 @@ export function RecoverySection({ accountId, busy = false }: RecoverySectionProp
   const { secretKeys, userKeys } = useMemo(() => {
     const keys = data.recovery_keys || [];
     return {
-      secretKeys: keys.filter((k) => k.type === 'words' || k.type === 'pass'),
+      secretKeys: keys.filter((k) => k.type === 'words'),
       userKeys: keys.filter((k) => k.type === 'user'),
     };
   }, [data.recovery_keys]);
@@ -327,9 +320,6 @@ export function RecoverySection({ accountId, busy = false }: RecoverySectionProp
       ) : (
         <>
           <div style={subBoxStyleLight}>
-            <div style={{ fontSize: '0.875rem', fontWeight: 600 }}>
-              {host.i18n.t('settings.recovery.secrets_title')}
-            </div>
               <button
               type="button"
               className="composer-btn"
@@ -371,6 +361,9 @@ export function RecoverySection({ accountId, busy = false }: RecoverySectionProp
                   return (
                     <div key={entry.id ?? `${entry.type}-${idx}`} style={rowStyle}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        <span style={{ fontWeight: 500, fontSize: '0.875rem' }}>
+                          {host.i18n.t('settings.recovery.words_downloaded_label')}
+                        </span>
                         <span
                           style={{
                             fontSize: '0.75rem',
@@ -382,10 +375,6 @@ export function RecoverySection({ accountId, busy = false }: RecoverySectionProp
                           }}
                         >
                           {badge.label}
-                        </span>
-                        <span style={{ fontSize: '0.8125rem', color: 'var(--color-muted-foreground, #64748b)' }}>
-                          {entry.alg}
-                          {entry.key_fingerprint ? ` · ${entry.key_fingerprint.slice(0, 12)}…` : ''}
                         </span>
                       </div>
                     </div>
@@ -410,7 +399,7 @@ export function RecoverySection({ accountId, busy = false }: RecoverySectionProp
                     <div key={keyId} style={rowStyle}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                         <span style={{ fontWeight: 500, fontSize: '0.875rem' }}>
-                          {entry.user_mail || host.i18n.t('settings.recovery.unknown_user')}
+                          {entry.user_mail}
                         </span>
                         <span
                           style={{
