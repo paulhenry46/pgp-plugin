@@ -10,32 +10,27 @@ type LogsSectionProps = {
 
 type LogTone =  'warn' | 'error' | 'muted';
 
-const LOG_TYPE_FILTERS: Array<{ value: '' | LogType; labelKey: string; fallback: string }> = [
-  { value: '', labelKey: 'settings.logs.filter_all', fallback: 'Tous' },
+const LOG_TYPE_FILTERS: Array<{ value: '' | LogType; labelKey: string; }> = [
+  { value: '', labelKey: 'settings.logs.filter_all' },
   {
     value: 'recovery_requested_by_truster_user',
     labelKey: 'settings.logs.type_recovery_requested',
-    fallback: 'Demandes de récupération',
   },
   {
     value: 'recovery_accessed_by_truster_user',
     labelKey: 'settings.logs.type_recovery_accessed',
-    fallback: 'Accès contact de confiance',
   },
   {
     value: 'recovery_accessed_by_words',
     labelKey: 'settings.logs.type_recovery_words',
-    fallback: 'Accès par mots',
   },
   {
     value: 'account_placed_on_hold_by',
     labelKey: 'settings.logs.type_hold',
-    fallback: 'Compte mis en attente',
   },
   {
     value: 'password_changed',
     labelKey: 'settings.logs.type_password_changed',
-    fallback: 'Mot de passe modifié',
   },
 ];
 
@@ -240,7 +235,7 @@ export function LogsSection({ accountId, busy = false }: LogsSectionProps) {
           >
             {LOG_TYPE_FILTERS.map((opt) => (
               <option key={opt.value || 'all'} value={opt.value}>
-                {host.i18n?.t(opt.labelKey) || opt.fallback}
+                {host.i18n?.t(opt.labelKey)}
               </option>
             ))}
           </select>

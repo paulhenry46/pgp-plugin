@@ -198,6 +198,7 @@ export function RecoverySection({ accountId, busy = false }: RecoverySectionProp
   };
 
   return (
+    secretKeys.length !== 0 && (
     <section style={cardStyle} aria-label={host.i18n.t('settings.recovery.title')}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
         <div>
@@ -434,5 +435,6 @@ export function RecoverySection({ accountId, busy = false }: RecoverySectionProp
         </>
       )}
     </section>
+    )
   );
 }
