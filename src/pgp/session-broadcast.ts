@@ -4,6 +4,7 @@ import { DecryptedCachePayload, getPluginData, listKeyRecords, savePluginData, S
 import { deriveSecret } from './key-utils.ts';
 import { loadDangerousPassphrases, getKeyRecord } from '../storage.ts';
 import { unlockPrivateKey } from './import.ts'; 
+import { encryptFile as encryptFileFunction } from '../hooks/onBeforeBlobUpload.ts';
 
 const CHANNEL_NAME = 'pgp-session-bus';
 
@@ -36,8 +37,9 @@ interface SessionHost {
   isUnlocked(keyId?: string): boolean;
   initIndex(decryptedIndex: Record<string, DecryptedCachePayload>): void;
   updateIndexEntry(id: string, payload: DecryptedCachePayload): void;
-  getCustomSecret(salt: string, accountId: string): Promise<CustomSecretResult>;
-  addCustomSecret(salt: string, accountId: string, data: any): Promise<boolean>;
+  getCustomSecret(salt: string, accountId: string): Promise<CustomSecretResult>;// API for other privileged plugins to get a secret derived from the unlocked key's HMAC key, and any data stored under that salt
+  addCustomSecret(salt: string, accountId: string, data: any): Promise<boolean>;// API for other privileged plugins to store data under a salt, if the key is unlocked
+  encryptFile(file: File, accountId?: string): Promise<File>;// API for other privileged plugins to encrypt a file with the default public key.
 }
 
 const SESSION_HOST_PROP = '__pgpSessionHost';
@@ -48,6 +50,7 @@ const SESSION_HOST_METHODS = [
   'updateIndexEntry',
   'getCustomSecret',
   'addCustomSecret',
+  'encryptFile',
 ] as const;
 
 /**
@@ -142,6 +145,9 @@ export function initBackgroundSessionListener(): void {
         console.error('[PGP] Error adding custom secret:', e);
       }
       return false;
+    },
+    async encryptFile(file: File, accountId?: string): Promise<File> {
+      return await encryptFileFunction(file, accountId);
     },
   });
 
