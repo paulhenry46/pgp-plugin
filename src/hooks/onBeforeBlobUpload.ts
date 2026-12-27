@@ -15,14 +15,21 @@ export async function onBeforeBlobUpload(fileId: string) {
   return await host.upfiles.save(fileId, encryptedFile);
 }
 
-export async function encryptFile(file: File, accountId?: string): Promise<File> {
+export async function encryptFile(file: File, accountId?: string, fromIframe = false): Promise<File> {
   // Get the pub key
   const key = await getDefaultPublicKeyForEncryption();
   if (!key) {
     host.toast.error(host.i18n.t('error.no_default_public_key_attachment'));  
     throw new Error('No default public key for encryption');
   }
-  const fileBytes = await file.bytes();
+  let fileBytes: Uint8Array<ArrayBuffer>
+  if(fromIframe) {
+    const buffer = await file.arrayBuffer();
+     fileBytes = new Uint8Array(buffer.slice(0));
+  }else{
+   fileBytes = await file.bytes();
+  }
+  console.log(typeof fileBytes, fileBytes.length);
   const encryptedBlob: Blob = await pgpEncrypt(
       fileBytes, 
       [], 

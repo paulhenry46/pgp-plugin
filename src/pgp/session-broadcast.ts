@@ -147,7 +147,7 @@ export function initBackgroundSessionListener(): void {
       return false;
     },
     async encryptFile(file: File, accountId?: string): Promise<File> {
-      return await encryptFileFunction(file, accountId);
+      return await encryptFileFunction(file, accountId, true);
     },
   });
 
