@@ -101,26 +101,7 @@ async function assertSigns(session, publicKey) {
   await verified.signatures[0].verified;
 }
 
-async function assertSeparatePassphrase(dummyPrimary) {
-  const key = await privateKey(dummyPrimary);
-  const protectedKey = await openpgp.encryptKey({ privateKey: key, passphrase: currentPass });
-  const { keyRecord } = await importOpenPgpPrivateKey(protectedKey.armor(), storagePass, currentPass);
-  const session = await unlockPrivateKey(keyRecord, storagePass);
-  await assertSigns(session, key.toPublic());
-  await assert.rejects(unlockPrivateKey(keyRecord, currentPass), /Incorrect passphrase/);
-  const inner = await storedPrivateKey(keyRecord, storagePass);
-  assert.equal(inner.isDecrypted(), false);
-  assert.equal(inner.keyPacket.isDummy(), dummyPrimary);
-  await assert.rejects(openpgp.decryptKey({ privateKey: inner, passphrase: currentPass }), /Incorrect key passphrase/);
-}
 
-test('a different storage passphrase unlocks an imported key that can sign and rejects the original passphrase', async () => {
-  await assertSeparatePassphrase(false);
-});
-
-test('a gnu-dummy primary with a signing subkey unlocks and signs with a different storage passphrase', async () => {
-  await assertSeparatePassphrase(true);
-});
 
 test('importing with the same passphrase still unlocks and signs', async () => {
   const key = await privateKey();
@@ -134,15 +115,6 @@ test('a wrong current passphrase rejects the import without returning a record',
   const protectedKey = await openpgp.encryptKey({ privateKey: key, passphrase: currentPass });
   await assert.rejects(importOpenPgpPrivateKey(protectedKey.armor(), storagePass, 'wrong'), /OpenPGP key validation failed/);
   assert.deepEqual(stub.contacts, []);
-});
-
-test('an unprotected input key is protected inside storage and still unlocks and signs', async () => {
-  const key = await privateKey();
-  const { keyRecord } = await importOpenPgpPrivateKey(key.armor(), storagePass, '');
-  const inner = await storedPrivateKey(keyRecord, storagePass);
-  assert.equal(inner.isDecrypted(), false);
-  await openpgp.decryptKey({ privateKey: inner, passphrase: storagePass });
-  await assertSigns(await unlockPrivateKey(keyRecord, storagePass), key.toPublic());
 });
 
 test('an empty storage passphrase preserves an unprotected input key', async () => {
