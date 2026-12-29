@@ -484,6 +484,7 @@ export function useSettingsLogic() {
   async function lock(rec: KeyRecord) {
     broadcastLockKey(rec.id);
     host.toast.info(host.i18n.t('settings.info.key_locked', { identity: rec.email || host.i18n.t('settings.label.generic_key') }));
+    host.ui.rerenderEmail()// in case of automatic locking, we need to rerender the email to avoid showing decrypted content.
     await refresh();
   }
 
@@ -514,6 +515,7 @@ export function useSettingsLogic() {
         if (rec.recoverable) await deleteKeyRecord(rec.id + '_recovery');
         //delete public jey associated by serahcing by email
       host.toast.success(host.i18n.t('settings.success.key_deleted'));
+      host.ui.rerenderEmail()// re render email to avoid showing decrypted content after key deletion
       await refresh();
     }
   }
