@@ -760,11 +760,13 @@ export function useSettingsLogic() {
       throw new Error('The provided block is a public key, not a private key');
     }
 
-    
-    const decryptedPgpKey = await openpgp.decryptKey({
+    let decryptedPgpKey = parsedKey;
+    if(!parsedKey.isDecrypted()) {
+      decryptedPgpKey = await openpgp.decryptKey({
       privateKey: parsedKey,
       passphrase: data.pass
     });
+  }
 
     const unencryptedPgpArmored = decryptedPgpKey.armor(); // Clé PGP 100% en clair
     const { keyRecord: recoveryRecord } = await importOpenPgpPrivateKey(
