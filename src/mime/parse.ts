@@ -67,7 +67,7 @@ export function parseMime(bytes: Uint8Array): ParseMimeResult {
   }
 
   // Fallback for non-MIME inner content
-  if (!out.html && !out.text) {
+  if (!out.html && !out.text && out.attachments.length === 0) {
     const raw = decoder.decode(bytes).trim();
     if (raw) out.text = raw;
   }
@@ -343,18 +343,20 @@ function readMimeParam(
   name: string
 ): string | undefined {
   const chunks: string[] = [];
+  let hasExtendedChunk = false; // RFC 2231: uniquement sur chunks marqués '*'
 
   for (let i = 0; i < 100; i++) {
-    const chunk =
-      params[`${name}*${i}*`] ??
-      params[`${name}*${i}`];
+    const extChunk = params[`${name}*${i}*`];
+    const chunk = extChunk ?? params[`${name}*${i}`]; // préserve l'ordre des continuations
 
     if (chunk === undefined) break;
+    if (extChunk !== undefined) hasExtendedChunk = true; // enable decoding RFC 2231
     chunks.push(chunk);
   }
 
   if (chunks.length) {
-    return decodeMimeWords(decodeRfc2231(chunks.join('')));
+    const joined = chunks.join('');
+    return decodeMimeWords(hasExtendedChunk ? decodeRfc2231(joined) : joined); // sépare RFC 2231 et RFC 2047
   }
 
   if (params[`${name}*`] !== undefined) {
@@ -370,10 +372,7 @@ function readMimeParam(
   return undefined;
 }
 
-/**
- * Extract and decode the original attachment filename.
- */
-function filenameFor(node: MimeNode): string {
+function rawFilenameFor(node: MimeNode): string | undefined { // avoid fallback 'attachment' to test if a name exists
   const disposition = mimeParams(
     node.headers['content-disposition'] || ''
   );
@@ -384,27 +383,56 @@ function filenameFor(node: MimeNode): string {
 
   return (
     readMimeParam(disposition, 'filename') ||
-    readMimeParam(contentType, 'name') ||
-    'attachment'
+    readMimeParam(contentType, 'name')
   );
 }
 
-function collect(node: MimeNode, out: OutputCollector): void {
+/**
+ * Extract and decode the original attachment filename.
+ */
+function filenameFor(node: MimeNode): string {
+  return rawFilenameFor(node) || 'attachment'; // legacy fallback for unnamed attachments
+}
+
+function collect(
+  node: MimeNode,
+  out: OutputCollector,
+  index = 0, // position locale dans le multipart parent (RFC 8621 §4.1.4)
+  multipartSubtype: string | null = null, // ex. 'mixed', 'alternative', 'related'
+  inAlternative = false // vrai si un ancêtre est multipart/alternative
+): void {
   const { type, disposition } = node;
-  const isAttachment = disposition.includes('attachment') ||
-    (!type.startsWith('text/') && !type.startsWith('multipart/'));
 
   if (type.startsWith('multipart/')) {
-    for (const child of node.children) collect(child, out);
+    const subtype = type.slice('multipart/'.length).toLowerCase(); // sous-type sans paramètres
+    const nextInAlternative = inAlternative || subtype === 'alternative'; // propage le contexte alternative
+    for (let i = 0; i < node.children.length; i++) {
+      collect(node.children[i], out, i, subtype, nextInAlternative); // transmet l'index local i
+    }
     return;
   }
 
+  const explicitName = rawFilenameFor(node); // nom explicite sans fallback
+  const forcedAttachment =
+    disposition.includes('attachment') ||
+    (!type.startsWith('text/') && !type.startsWith('multipart/'));
+
+  // RFC 8621 §4.1.4 parseStructure: named text part past index 0 outside
+  // multipart/related is treated as an attachment.
+  const isNamedSecondaryText =
+    type.startsWith('text/') &&
+    Boolean(explicitName) &&
+    index > 0 &&
+    multipartSubtype !== 'related';
+
+  const isAttachment = forcedAttachment || isNamedSecondaryText;
+
   if (type === 'text/html' && !isAttachment) {
-    out.html = decodeText(node);
+    if (!out.html || inAlternative) out.html = decodeText(node); // keep the first text/html unless in alternative, then overwrite
     return;
   }
   if (type === 'text/plain' && !isAttachment) {
-    out.text = decodeText(node);
+    if (!out.text || inAlternative) out.text = decodeText(node); // same for text/plain
     return;
   }
 
