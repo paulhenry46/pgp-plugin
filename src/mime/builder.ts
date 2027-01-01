@@ -58,6 +58,44 @@ function stripEnvelopeHeaders(rawMime: string): string {
 }
 
 /**
+ * Quoted-printable (RFC 2045 section 6.7): ASCII lines of at most 76 characters.
+ * Trailing whitespace and a leading "From " are escaped too, because mail
+ * servers may rewrite them, which would break signatures (RFC 3156 section 3). See #68
+ */
+function encodeQuotedPrintable(text: string): string {
+  const encoder = new TextEncoder();
+  const escape = (byte: number) => '=' + byte.toString(16).toUpperCase().padStart(2, '0');
+
+  return text.split(/\r\n|\r|\n/).map((line) => {
+    const bytes = encoder.encode(line);
+    const lines: string[] = [];
+    let current = '';
+    bytes.forEach((byte, i) => {
+      const printable = byte >= 0x21 && byte <= 0x7e && byte !== 0x3d;
+      const innerSpace = (byte === 0x20 || byte === 0x09) && i < bytes.length - 1;
+      let token = printable || innerSpace ? String.fromCharCode(byte) : escape(byte);
+      // 75 leaves room for the "=" of a soft line break.
+      if (current.length + token.length > 75) {
+        lines.push(current + '=');
+        current = '';
+      }
+      if (current === '' && byte === 0x46 && String.fromCharCode(...bytes.subarray(i, i + 5)) === 'From ') token = escape(byte);
+      current += token;
+    });
+    lines.push(current);
+    return lines.join(CRLF);
+  }).join(CRLF);
+}
+
+/**
+ * Adds a body part as quoted-printable. mimetext sends the data untouched (7bit
+ * by default), so long or non-ASCII lines could be rewritten in transit.
+ */
+function addTextPart(msg: ReturnType<typeof createMimeMessage>, contentType: string, text: string) {
+  msg.addMessage({ contentType, encoding: 'quoted-printable', data: encodeQuotedPrintable(text) });
+}
+
+/**
  * Builds a standard unencrypted MIME message (body + attachments).
  * This raw output (Cleartext MIME) will then be passed to `pgpEncrypt` or `pgpSign`.
  * @param {Object} input 
@@ -87,8 +125,8 @@ export function buildMimeMessage(input: any, withHeaders: boolean = true): Uint8
     if (input.messageId) msg.setHeader('Message-ID', input.messageId);
   }
 
-  if (input.textBody) msg.addMessage({ contentType: 'text/plain', data: input.textBody });
-  if (input.htmlBody) msg.addMessage({ contentType: 'text/html', data: input.htmlBody });
+  if (input.textBody) addTextPart(msg, 'text/plain', input.textBody);
+  if (input.htmlBody) addTextPart(msg, 'text/html', input.htmlBody);
 
   if (input.attachments?.length) {
     for (const att of input.attachments) {
